@@ -15,6 +15,10 @@ Include the affected version (`jazo version`), the profile (`local` or `cloud`),
 - We confirm the problem and agree with you on a disclosure date, by default at most **90 days** after the report.
 - We publish a fixed release and a GitHub security advisory, and we credit you unless you prefer to stay anonymous.
 
+## Release signatures
+
+Releases are signed with an SSH ed25519 key. Its fingerprint is `SHA256:SIWrmz6iJ+sJXTuMBVGh25RxvRQ3kY52l1eWVGBySfA`. The installation guide explains how to check it.
+
 ## Supported versions
 
 Before 1.0, only the latest release receives security fixes. Customers with a support subscription get fixes on their certified release.

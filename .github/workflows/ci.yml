@@ -1,16 +1,16 @@
 name: ci
 
 on:
+  # No paths-ignore: main is protected and requires test, lab-validate and
+  # secrets on every pull request, documentation included (Actions minutes
+  # are free for this public repository).
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**.md']
   pull_request:
-    paths-ignore: ['docs/**', '**.md']
   # Manual e2e on any branch (Actions tab or `gh workflow run ci --ref <branch>`).
   workflow_dispatch:
 
-# A new push supersedes the runs of the same branch or PR: do not pay for
-# outdated runs (2,000 included Actions minutes per month). Runs on main are
+# A new push supersedes the runs of the same branch or PR. Runs on main are
 # never cancelled (they queue instead).
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}

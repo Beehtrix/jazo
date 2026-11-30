@@ -1,8 +1,14 @@
-# JAZO v0.3.0 — notes de version
+# JAZO v0.4.0 — notes de version
 
-Novembre 2026. Première version remise à un client. Elle s'installe en suivant [LISEZMOI.md](LISEZMOI.md).
+Décembre 2026. **Première version publique**, sous licence AGPL-3.0, publiée sur https://github.com/jazo-ai/jazo. Elle s'installe en suivant [LISEZMOI.md](LISEZMOI.md).
 
 Ces notes disent ce que la version contient, puis, sans rien arrondir, ce qu'elle ne fait pas, son défaut connu et ce qui n'a pas été éprouvé.
+
+## Ce qui change depuis v0.3.0
+
+- **Le code devient libre** : licence AGPL-3.0 (`LICENSE`), mention des composants tiers et de leurs licences (`NOTICE`), politique de marque (`TRADEMARKS.md`). Contributions sous accord de contribution (`CLA.md`).
+- **Aucun changement de fonctionnement** : la plateforme installée est la même qu'en v0.3.0 (mêmes composants, mêmes versions, même configuration). Seuls des commentaires d'en-tête ont été ajoutés aux fichiers source.
+- **Signalement des failles** : voir `SECURITY.md` du dépôt (signalement privé sur GitHub ou contact@jazo-groupe.fr).
 
 ## Contenu de la version
 
@@ -24,7 +30,7 @@ La version exacte de chaque composant installé (images, charts, modèles) est d
 
 ## Mise à niveau depuis une version antérieure
 
-Sans objet : c'est la première version remise.
+Depuis v0.3.0 : remplacez la commande `jazo`, puis `jazo upgrade` (guide, section « Mettre à niveau »). Rien ne change dans le cluster, sinon l'étiquette de version de l'opérateur, de `jazo-api` et de `platform-core`. Le passage de v0.3.0 à v0.4.0 n'a pas été joué tel quel ; la mise à niveau d'une installation par une version plus récente est testée à chaque e2e.
 
 ## Limites connues
 

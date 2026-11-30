@@ -36,7 +36,7 @@ cd jazo-*/
 awk '{print $3, $4}' jazo-release.pub | ssh-keygen -lf -
 ```
 
-La dernière commande affiche l'**empreinte** de la clé publique, de la forme `256 SHA256:… (ED25519)`. Comparez-la à celle que votre interlocuteur JAZO vous a communiquée **par un autre canal que l'archive** (de vive voix, par exemple). Si elles diffèrent, arrêtez-vous : l'archive ne vient pas de nous. Sans cette comparaison, les deux commandes suivantes ne prouvent rien, puisque la clé publique voyage avec l'archive.
+La dernière commande affiche l'**empreinte** de la clé publique, de la forme `256 SHA256:… (ED25519)`. Comparez-la à l'empreinte publiée **ailleurs que dans l'archive** : dans le README de https://github.com/jazo-ai/jazo et dans `SECURITY.md` (`SHA256:SIWrmz6iJ+sJXTuMBVGh25RxvRQ3kY52l1eWVGBySfA`), ou celle que votre interlocuteur JAZO vous a communiquée de vive voix. Si elles diffèrent, arrêtez-vous : l'archive ne vient pas de nous. Sans cette comparaison, les deux commandes suivantes ne prouvent rien, puisque la clé publique voyage avec l'archive.
 
 ```bash
 ssh-keygen -Y verify -f jazo-release.pub -I release@jazo.ai -n jazo-release -s ../SHA256SUMS.sig < ../SHA256SUMS
