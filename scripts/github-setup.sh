@@ -48,7 +48,7 @@ flush() {
 while IFS= read -r line; do
 	case "$line" in
 	"## "*) flush; title=${line#"## "} labels="" body="" ;;
-	"Labels: "*) labels=${line#"Labels: "} ;;
+	"Labels: "*) labels=${line#"Labels: "} labels=${labels//, /,} ;;
 	*) [ -n "$title" ] && body+="$line"$'\n' ;;
 	esac
 done <docs/open-source/first-issues.md
