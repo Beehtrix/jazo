@@ -28,7 +28,21 @@ Teams want ChatGPT. Security, legal and procurement want the data to stay in-hou
 - **GitOps all the way**: the desired state is an OCI artifact reconciled by [Flux](https://fluxcd.io). Every version is pinned exactly, and every image is checked for amd64 and arm64.
 - **Signed releases**: each release is a tarball signed with SSH ed25519 and comes with a built-in acceptance test, `jazo verify`.
 
-## Quick start (laptop, no GPU)
+## Install from a release
+
+Signed binaries for macOS and Linux (arm64 and amd64) are on the [releases page](../../releases). Download the archive for your platform, `SHA256SUMS` and `SHA256SUMS.sig`, then verify them before running anything:
+
+```bash
+tar -xzf jazo-*.tar.gz && cd jazo-*/
+awk '{print $3, $4}' jazo-release.pub | ssh-keygen -lf -   # must print SHA256:SIWrmz6iJ+sJXTuMBVGh25RxvRQ3kY52l1eWVGBySfA
+ssh-keygen -Y verify -f jazo-release.pub -I release@jazo.ai -n jazo-release -s ../SHA256SUMS.sig < ../SHA256SUMS
+(cd .. && shasum -a 256 --ignore-missing -c SHA256SUMS)   # sha256sum on Linux
+./jazo preflight && ./jazo install --profile local
+```
+
+The release signing key fingerprint is `SHA256:SIWrmz6iJ+sJXTuMBVGh25RxvRQ3kY52l1eWVGBySfA` (ED25519). The archive's `LISEZMOI.md` is the full installation guide (in French).
+
+## Quick start from source (laptop, no GPU)
 
 Requirements:
 - macOS or Linux (arm64 or amd64);
