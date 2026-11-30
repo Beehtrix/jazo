@@ -1,0 +1,69 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: litellm
+  namespace: jazo-gateway
+spec:
+  interval: 10m
+  # Helm waits for the pre-install/pre-upgrade migrations Job: 2m40 to 4 min
+  # on the local profile (plus the image pull on a first install), too close
+  # to the 5-minute default, whose expiry triggers an uninstall (install) or
+  # a rollback (upgrade) of a slow but healthy migration. Applies to install
+  # and upgrade (no install.timeout / upgrade.timeout override).
+  timeout: 10m
+  chart:
+    spec:
+      chart: litellm-helm
+      version: 1.108.2
+      sourceRef:
+        kind: HelmRepository
+        name: litellm
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  valuesFrom:
+    - kind: ConfigMap
+      name: litellm-proxy-config
+      valuesKey: values.yaml
+  values:
+    image:
+      tag: v1.108.2-lts
+      pullPolicy: IfNotPresent
+    masterkeySecretName: litellm-secrets
+    masterkeySecretKey: LITELLM_MASTER_KEY
+    # Exposes LITELLM_MASTER_KEY and LITELLM_SALT_KEY to the proxy, and
+    # GENERIC_LOGGER_HEADERS (token of the audit collector, J3a). Both
+    # Secrets are created by jazo install / jazo upgrade before Flux applies
+    # this release: a missing one keeps the pod from starting.
+    environmentSecrets:
+      - litellm-secrets
+      - litellm-audit
+    # Use the model cost map bundled in the image instead of fetching it from
+    # GitHub at startup (no ungated outbound call).
+    envVars:
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      # Models come from the database (/model/new by the jazo operator).
+      STORE_MODEL_IN_DB: "True"
+    db:
+      deployStandalone: false
+      useExisting: true
+      endpoint: litellm-db-rw
+      database: app
+      secret:
+        name: litellm-db-app
+        usernameKey: username
+        passwordKey: password
+    redis:
+      enabled: false
+    # Local profile: request sized for a 2-vCPU host (see models/local);
+    # memory from measurement (623-626 MiB used, 10 Nov 2026, + ~25 %).
+    resources:
+      requests:
+        cpu: 100m
+        memory: 768Mi
+      limits:
+        memory: 1Gi

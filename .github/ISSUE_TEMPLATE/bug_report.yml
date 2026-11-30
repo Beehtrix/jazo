@@ -1,0 +1,42 @@
+name: Bug report
+description: Something does not work as documented.
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problem? Do not use this form: see SECURITY.md.
+        Never paste API keys, passwords or tokens: `jazo status` hides them unless `--show-secrets` is given.
+  - type: input
+    id: version
+    attributes:
+      label: JAZO version
+      description: Output of `jazo version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Profile
+      options: ["local (k3d)", "cloud", "other"]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Commands you ran, with their output.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: OS, CPU architecture, Docker memory, Kubernetes version, GPU model if any, and the output of `jazo preflight` or `jazo verify`.

@@ -1,0 +1,100 @@
+# Scrapes of the platform components read by the Grafana views and the
+# default alerts (J3a). They live here, applied by monitoring-configs after
+# platform-apps, because the ServiceMonitor and PodMonitor CRDs come from the
+# kube-prometheus-stack HelmRelease: a chart of platform-apps or
+# infra-controllers that rendered its own monitor would race the CRD on a
+# first install. Each component only exposes its metrics port (chart values
+# of its HelmRelease); the target labels are those of Prometheus Operator
+# (namespace of the target, service, pod, job); only cert-manager keeps the
+# namespace of its series (honorLabels, see below).
+#
+# Not scraped: Loki. Its metrics are on its API port 3100, which only the
+# collector and Grafana reach (components/audit/networkpolicies.yaml: Loki
+# has no authentication, and an admitted pod can write or delete entries).
+# The view « Santé plateforme » shows instead the ready replicas of Loki and
+# of the collector (kube-state-metrics) and the records the collector
+# received, wrote to Loki and failed to write (otelcol_* below); the alert
+# JazoAuditExportFailing fires on failed writes (rules-alerts.yaml). Loki up
+# but refusing a query is not seen. KAI is scraped on the cloud profile only
+# (components/kai/servicemonitor.yaml).
+
+# cert-manager controller (chart v1.21.3: Service cert-manager, port
+# http-metrics 9402, created by default): certmanager_certificate_* series,
+# among them the expiration of each Certificate (alert
+# JazoCertificateExpiringSoon). honorLabels keeps the namespace of the
+# Certificate (label namespace of the series) instead of cert-manager's; the
+# controller exports no other target label (job, instance, pod, service).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cert-manager
+      app.kubernetes.io/instance: cert-manager
+      app.kubernetes.io/component: controller
+  endpoints:
+    - port: http-metrics
+      path: /metrics
+      interval: 60s
+      honorLabels: true
+---
+# Flux controllers (install manifest v2.10.0): no Service exposes their
+# metrics, the pods name the port http-prom (8080), which the NetworkPolicy
+# allow-scraping of flux-system opens to every namespace.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: flux-system
+  namespace: jazo-monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - flux-system
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: flux
+  podMetricsEndpoints:
+    - port: http-prom
+      path: /metrics
+      interval: 60s
+---
+# KEDA operator (chart 2.21.0, prometheus.operator.enabled in
+# components/keda/helmrelease.yaml: port metrics 8080 of the Service
+# keda-operator). The chart's own ServiceMonitor stays off (CRD race above).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: keda-operator
+  namespace: keda
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keda-operator
+      app.kubernetes.io/instance: keda
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 60s
+---
+# Audit collector (chart 0.178.3, ports.metrics in
+# components/audit/otel-collector.yaml: port metrics 8888, the internal
+# telemetry of collector-config.yaml): received, refused and exported log
+# records. The collector NetworkPolicy opens 8888 to Prometheus only.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: jazo-audit-collector
+  namespace: jazo-monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opentelemetry-collector
+      app.kubernetes.io/instance: jazo-audit-collector
+      component: standalone-collector
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 60s

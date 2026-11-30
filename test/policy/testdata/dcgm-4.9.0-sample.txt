@@ -1,0 +1,60 @@
+# Capture of the dcgm-exporter 4.9.0 exposition, taken on the Scaleway lab
+# (11 Nov 2026, L4, dcgm-exporter 4.9.0, chart metric list without the
+# DCGM_FI_PROF_* fields) with one 0.5-GPU vLLM replica loaded. The hostname,
+# the GPU UUID and the suffix of the reservation pod are replaced by neutral
+# placeholders. The GPU is attributed to the reservation pod of KAI
+# (kai-resource-reservation), never to the tenant pod.
+# HELP DCGM_FI_DEV_BOARD_POWER_WATTS Power draw (in W).
+# TYPE DCGM_FI_DEV_BOARD_POWER_WATTS gauge
+DCGM_FI_DEV_BOARD_POWER_WATTS{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 32.999
+# HELP DCGM_FI_DEV_DEC_UTIL_RATIO Decoder utilization as a ratio.
+# TYPE DCGM_FI_DEV_DEC_UTIL_RATIO gauge
+DCGM_FI_DEV_DEC_UTIL_RATIO{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 0
+# HELP DCGM_FI_DEV_ENC_UTIL_RATIO Encoder utilization as a ratio.
+# TYPE DCGM_FI_DEV_ENC_UTIL_RATIO gauge
+DCGM_FI_DEV_ENC_UTIL_RATIO{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 0
+# HELP DCGM_FI_DEV_FB_CAPACITY_BYTES Total framebuffer capacity in bytes.
+# TYPE DCGM_FI_DEV_FB_CAPACITY_BYTES gauge
+DCGM_FI_DEV_FB_CAPACITY_BYTES{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 2.4152899584e+10
+# HELP DCGM_FI_DEV_FB_FREE_BYTES Free framebuffer memory in bytes.
+# TYPE DCGM_FI_DEV_FB_FREE_BYTES gauge
+DCGM_FI_DEV_FB_FREE_BYTES{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 1.3842382848e+10
+# HELP DCGM_FI_DEV_FB_RESERVED_BYTES Reserved framebuffer memory in bytes.
+# TYPE DCGM_FI_DEV_FB_RESERVED_BYTES gauge
+DCGM_FI_DEV_FB_RESERVED_BYTES{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 4.91651072e+08
+# HELP DCGM_FI_DEV_FB_USED_BYTES Used framebuffer memory in bytes.
+# TYPE DCGM_FI_DEV_FB_USED_BYTES gauge
+DCGM_FI_DEV_FB_USED_BYTES{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 9.818865664e+09
+# HELP DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL GPU energy consumed since the driver was reloaded in joules.
+# TYPE DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL counter
+DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 57707
+# HELP DCGM_FI_DEV_GPU_TEMP_CELSIUS GPU temperature (in C).
+# TYPE DCGM_FI_DEV_GPU_TEMP_CELSIUS gauge
+DCGM_FI_DEV_GPU_TEMP_CELSIUS{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 44
+# HELP DCGM_FI_DEV_GPU_UTIL_RATIO GPU utilization as a ratio.
+# TYPE DCGM_FI_DEV_GPU_UTIL_RATIO gauge
+DCGM_FI_DEV_GPU_UTIL_RATIO{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 0
+# HELP DCGM_FI_DEV_MEMORY_CLOCK_HERTZ Memory clock frequency in hertz.
+# TYPE DCGM_FI_DEV_MEMORY_CLOCK_HERTZ gauge
+DCGM_FI_DEV_MEMORY_CLOCK_HERTZ{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 6.251e+09
+# HELP DCGM_FI_DEV_MEMORY_UTIL_RATIO Memory utilization as a ratio.
+# TYPE DCGM_FI_DEV_MEMORY_UTIL_RATIO gauge
+DCGM_FI_DEV_MEMORY_UTIL_RATIO{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 0
+# HELP DCGM_FI_DEV_PCIE_REPLAY_TOTAL Total number of PCIe retries.
+# TYPE DCGM_FI_DEV_PCIE_REPLAY_TOTAL counter
+DCGM_FI_DEV_PCIE_REPLAY_TOTAL{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 0
+# HELP DCGM_FI_DEV_ROW_REMAP_CORRECTABLE_TOTAL Number of remapped rows for correctable errors
+# TYPE DCGM_FI_DEV_ROW_REMAP_CORRECTABLE_TOTAL counter
+DCGM_FI_DEV_ROW_REMAP_CORRECTABLE_TOTAL{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 0
+# HELP DCGM_FI_DEV_ROW_REMAP_FAILED Whether remapping of rows has failed
+# TYPE DCGM_FI_DEV_ROW_REMAP_FAILED gauge
+DCGM_FI_DEV_ROW_REMAP_FAILED{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 0
+# HELP DCGM_FI_DEV_ROW_REMAP_UNCORRECTABLE_TOTAL Number of remapped rows for uncorrectable errors
+# TYPE DCGM_FI_DEV_ROW_REMAP_UNCORRECTABLE_TOTAL counter
+DCGM_FI_DEV_ROW_REMAP_UNCORRECTABLE_TOTAL{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 0
+# HELP DCGM_FI_DEV_SM_CLOCK_HERTZ SM clock frequency in hertz.
+# TYPE DCGM_FI_DEV_SM_CLOCK_HERTZ gauge
+DCGM_FI_DEV_SM_CLOCK_HERTZ{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 2.04e+09
+# HELP DCGM_FI_DEV_VGPU_LICENSE_STATUS vGPU License status
+# TYPE DCGM_FI_DEV_VGPU_LICENSE_STATUS gauge
+DCGM_FI_DEV_VGPU_LICENSE_STATUS{gpu="0",UUID="GPU-00000000-0000-0000-0000-000000000000",pci_bus_id="00000000:01:00.0",device="nvidia0",modelName="NVIDIA L4",hostname="gpu-node-1",DCGM_FI_SYSTEM_DRIVER_VERSION="595.91.07",container="resource-reservation",namespace="kai-resource-reservation",pod="gpu-reservation-0000000000000000"} 0

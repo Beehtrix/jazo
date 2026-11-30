@@ -1,0 +1,290 @@
+# Unit tests of the recording rules jazo-cost
+# (platform-core/components/monitoring/configs/rules-cost.yaml), run by
+# test/rules with promtool from the pinned Prometheus image. The Go test
+# writes the rule groups of the PrometheusRule to rules-cost.yaml, with
+# ${COST_GPU_HOUR} = 2 and ${COST_API_REFERENCE_PER_MTOK} = 10.
+#
+# The series carry what Prometheus scrapes: the operator gauges keep the
+# namespace of their ModelDeployment (honorLabels) next to the target labels;
+# the LiteLLM counters carry the target labels (namespace jazo-gateway) and
+# their per-key labels.
+rule_files:
+  - rules-cost.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Scenario 1. Tenant a holds a dedicated model of 1 GPU. The shared model
+  # shared1 (1 GPU, two LiteLLM model IDs) serves 300 tokens/s to a (through
+  # two keys) and 100 to b. The shared model shared2 (0.5 GPU) has a counter
+  # but no traffic in the last hour: its GPUs are unattributed, never 0/0.
+  - name: dedicated, shared with traffic, shared without traffic
+    interval: 1m
+    input_series:
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="team-a",name="dedicated",tenant="a",shared="false",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0",service="jazo-operator",container="manager",endpoint="https"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="jazo-models",name="shared1",tenant="",shared="true",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0",service="jazo-operator",container="manager",endpoint="https"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="jazo-models",name="shared2",tenant="",shared="true",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0",service="jazo-operator",container="manager",endpoint="https"}'
+        values: '0.5x120'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="team-a",name="dedicated",model_id="md-dedicated",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="jazo-models",name="shared1",model_id="md-shared1",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="jazo-models",name="shared1",model_id="md-shared1-alias",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="jazo-models",name="shared2",model_id="md-shared2",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0"}'
+        values: '1x120'
+      # a on shared1: 200 + 100 tokens/s through two keys.
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",instance="10.42.0.7:4000",pod="litellm-0",team="a",team_alias="None",hashed_api_key="k-a1",api_key_alias="a-1",model="mistral",model_id="md-shared1",requested_model="mistral",user="None",end_user="None",api_provider="hosted_vllm"}'
+        values: '0+12000x120'
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",instance="10.42.0.7:4000",pod="litellm-0",team="a",team_alias="None",hashed_api_key="k-a2",api_key_alias="a-2",model="mistral",model_id="md-shared1",requested_model="mistral",user="None",end_user="None",api_provider="hosted_vllm"}'
+        values: '0+6000x120'
+      # b on shared1, through its second model ID: 100 tokens/s.
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",instance="10.42.0.7:4000",pod="litellm-0",team="b",team_alias="None",hashed_api_key="k-b1",api_key_alias="b-1",model="mistral-alias",model_id="md-shared1-alias",requested_model="mistral-alias",user="None",end_user="None",api_provider="hosted_vllm"}'
+        values: '0+6000x120'
+      # a on its dedicated model: 60 tokens/s, outside any split.
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",instance="10.42.0.7:4000",pod="litellm-0",team="a",team_alias="None",hashed_api_key="k-a1",api_key_alias="a-1",model="dedicated",model_id="md-dedicated",requested_model="dedicated",user="None",end_user="None",api_provider="hosted_vllm"}'
+        values: '0+3600x120'
+      # a once called shared2, more than an hour ago: no traffic in the window.
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",instance="10.42.0.7:4000",pod="litellm-0",team="a",team_alias="None",hashed_api_key="k-a1",api_key_alias="a-1",model="small",model_id="md-shared2",requested_model="small",user="None",end_user="None",api_provider="hosted_vllm"}'
+        values: '500x120'
+    promql_expr_test:
+      - expr: jazo:cost:gpu_hour
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:cost:gpu_hour'
+            value: 2
+      - expr: jazo:cost:api_reference_per_mtok
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:cost:api_reference_per_mtok'
+            value: 10
+      - expr: jazo:tokens:tenant:rate1h
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:tokens:tenant:rate1h{tenant="a"}'
+            value: 360
+          - labels: 'jazo:tokens:tenant:rate1h{tenant="b"}'
+            value: 100
+      - expr: jazo:gpu_allocated:tenant
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:gpu_allocated:tenant{tenant="a"}'
+            value: 1.75
+          - labels: 'jazo:gpu_allocated:tenant{tenant="b"}'
+            value: 0.25
+          - labels: 'jazo:gpu_allocated:tenant{tenant="_non_attribue"}'
+            value: 0.5
+      - expr: jazo:cost_per_hour:tenant
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:cost_per_hour:tenant{tenant="a"}'
+            value: 3.5
+          - labels: 'jazo:cost_per_hour:tenant{tenant="b"}'
+            value: 0.5
+          - labels: 'jazo:cost_per_hour:tenant{tenant="_non_attribue"}'
+            value: 1
+      - expr: jazo:cost_per_hour:model
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:cost_per_hour:model{namespace="team-a",name="dedicated"}'
+            value: 2
+          - labels: 'jazo:cost_per_hour:model{namespace="jazo-models",name="shared1"}'
+            value: 2
+          - labels: 'jazo:cost_per_hour:model{namespace="jazo-models",name="shared2"}'
+            value: 1
+      # Every reserved GPU is charged once: the tenants' costs add up to the
+      # reserved total (2.5 GPUs) times the hourly price.
+      - expr: sum(jazo:cost_per_hour:tenant) - 2 * sum(jazo_modeldeployment_gpu_allocated)
+        eval_time: 90m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+      - expr: sum(jazo:gpu_allocated:tenant)
+        eval_time: 90m
+        exp_samples:
+          - labels: '{}'
+            value: 2.5
+      # No recorded series is NaN or infinite: the 25 series recorded
+      # (2 constants, 4 + 2 + 4 token rates, 4 + 3 allocations, 3 + 3 costs)
+      # are all finite.
+      - expr: count({__name__=~"jazo:.+"})
+        eval_time: 90m
+        exp_samples:
+          - labels: '{}'
+            value: 25
+      - expr: count({__name__=~"jazo:.+"} > -Inf < +Inf)
+        eval_time: 90m
+        exp_samples:
+          - labels: '{}'
+            value: 25
+
+  # Scenario 2. The dedicated model of a is deleted at minute 60: its series
+  # disappear and a keeps only its share of shared1; nothing is charged for
+  # the deleted model.
+  - name: deleted dedicated model stops being charged
+    interval: 1m
+    input_series:
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="team-a",name="dedicated",tenant="a",shared="false",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0"}'
+        values: '1x60 stale'
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="jazo-models",name="shared1",tenant="",shared="true",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="jazo-models",name="shared2",tenant="",shared="true",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0"}'
+        values: '0.5x120'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="team-a",name="dedicated",model_id="md-dedicated",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0"}'
+        values: '1x60 stale'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="jazo-models",name="shared1",model_id="md-shared1",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="jazo-models",name="shared2",model_id="md-shared2",job="jazo-operator",instance="10.42.0.9:8443",pod="jazo-operator-0"}'
+        values: '1x120'
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",instance="10.42.0.7:4000",team="a",hashed_api_key="k-a1",model_id="md-shared1"}'
+        values: '0+18000x120'
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",instance="10.42.0.7:4000",team="b",hashed_api_key="k-b1",model_id="md-shared1"}'
+        values: '0+6000x120'
+    promql_expr_test:
+      - expr: jazo:gpu_allocated:tenant
+        eval_time: 30m
+        exp_samples:
+          - labels: 'jazo:gpu_allocated:tenant{tenant="a"}'
+            value: 1.75
+          - labels: 'jazo:gpu_allocated:tenant{tenant="b"}'
+            value: 0.25
+          - labels: 'jazo:gpu_allocated:tenant{tenant="_non_attribue"}'
+            value: 0.5
+      - expr: jazo:gpu_allocated:tenant
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:gpu_allocated:tenant{tenant="a"}'
+            value: 0.75
+          - labels: 'jazo:gpu_allocated:tenant{tenant="b"}'
+            value: 0.25
+          - labels: 'jazo:gpu_allocated:tenant{tenant="_non_attribue"}'
+            value: 0.5
+      - expr: jazo:cost_per_hour:tenant
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:cost_per_hour:tenant{tenant="a"}'
+            value: 1.5
+          - labels: 'jazo:cost_per_hour:tenant{tenant="b"}'
+            value: 0.5
+          - labels: 'jazo:cost_per_hour:tenant{tenant="_non_attribue"}'
+            value: 1
+      - expr: jazo:cost_per_hour:model
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:cost_per_hour:model{namespace="jazo-models",name="shared1"}'
+            value: 2
+          - labels: 'jazo:cost_per_hour:model{namespace="jazo-models",name="shared2"}'
+            value: 1
+
+  # Tokens without a team (team "None" or empty in LiteLLM) go to _platform.
+  - name: tokens without a team go to _platform
+    interval: 1m
+    input_series:
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="jazo-models",name="shared1",tenant="",shared="true",job="jazo-operator"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="jazo-models",name="shared1",model_id="md-shared1",job="jazo-operator"}'
+        values: '1x120'
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",team="a",hashed_api_key="k-a1",model_id="md-shared1"}'
+        values: '0+18000x120'
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",team="None",hashed_api_key="k-admin",model_id="md-shared1"}'
+        values: '0+3000x120'
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",team="",hashed_api_key="k-other",model_id="md-shared1"}'
+        values: '0+3000x120'
+    promql_expr_test:
+      - expr: jazo:tokens:tenant:rate1h
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:tokens:tenant:rate1h{tenant="a"}'
+            value: 300
+          - labels: 'jazo:tokens:tenant:rate1h{tenant="_platform"}'
+            value: 100
+      - expr: jazo:gpu_allocated:tenant
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:gpu_allocated:tenant{tenant="a"}'
+            value: 0.75
+          - labels: 'jazo:gpu_allocated:tenant{tenant="_platform"}'
+            value: 0.25
+
+  # During an operator rollout the old and the new pod are both scraped: the
+  # same ModelDeployment has two series (pod label) and must count once.
+  - name: operator series of two pods count once
+    interval: 1m
+    input_series:
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="team-a",name="dedicated",tenant="a",shared="false",job="jazo-operator",pod="jazo-operator-old"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="team-a",name="dedicated",tenant="a",shared="false",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="jazo-models",name="shared1",tenant="",shared="true",job="jazo-operator",pod="jazo-operator-old"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="jazo-models",name="shared1",tenant="",shared="true",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="jazo-models",name="shared2",tenant="",shared="true",job="jazo-operator",pod="jazo-operator-old"}'
+        values: '0.5x120'
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="jazo-models",name="shared2",tenant="",shared="true",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '0.5x120'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="jazo-models",name="shared1",model_id="md-shared1",job="jazo-operator",pod="jazo-operator-old"}'
+        values: '1x120'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="jazo-models",name="shared1",model_id="md-shared1",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '1x120'
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",team="a",hashed_api_key="k-a1",model_id="md-shared1"}'
+        values: '0+18000x120'
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",team="b",hashed_api_key="k-b1",model_id="md-shared1"}'
+        values: '0+6000x120'
+    promql_expr_test:
+      - expr: jazo:gpu_allocated:tenant
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:gpu_allocated:tenant{tenant="a"}'
+            value: 1.75
+          - labels: 'jazo:gpu_allocated:tenant{tenant="b"}'
+            value: 0.25
+          - labels: 'jazo:gpu_allocated:tenant{tenant="_non_attribue"}'
+            value: 0.5
+      - expr: jazo:cost_per_hour:model
+        eval_time: 90m
+        exp_samples:
+          - labels: 'jazo:cost_per_hour:model{namespace="team-a",name="dedicated"}'
+            value: 2
+          - labels: 'jazo:cost_per_hour:model{namespace="jazo-models",name="shared1"}'
+            value: 2
+          - labels: 'jazo:cost_per_hour:model{namespace="jazo-models",name="shared2"}'
+            value: 1
+
+  # Tenant b stops calling at minute 60 (deleted tenant: LiteLLM keeps its
+  # counter, flat, until LiteLLM restarts). It keeps a share for up to an hour;
+  # at 130 min its token rate is present and 0, and so is its share.
+  - name: a tenant that stopped calling keeps a share for an hour
+    interval: 1m
+    input_series:
+      - series: 'jazo_modeldeployment_gpu_allocated{namespace="jazo-models",name="shared1",tenant="",shared="true",job="jazo-operator"}'
+        values: '1x140'
+      - series: 'jazo_modeldeployment_litellm_model{namespace="jazo-models",name="shared1",model_id="md-shared1",job="jazo-operator"}'
+        values: '1x140'
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",team="a",hashed_api_key="k-a1",model_id="md-shared1"}'
+        values: '0+18000x140'
+      - series: 'litellm_total_tokens_metric_total{namespace="jazo-gateway",job="litellm",team="b",hashed_api_key="k-b1",model_id="md-shared1"}'
+        values: '0+6000x60 360000x80'
+    promql_expr_test:
+      # 30 min after its last call, b still holds a (positive) share.
+      - expr: count(jazo:gpu_allocated:tenant{tenant="b"} > 0)
+        eval_time: 90m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: jazo:tokens:tenant:rate1h
+        eval_time: 130m
+        exp_samples:
+          - labels: 'jazo:tokens:tenant:rate1h{tenant="a"}'
+            value: 300
+          - labels: 'jazo:tokens:tenant:rate1h{tenant="b"}'
+            value: 0
+      - expr: jazo:gpu_allocated:tenant
+        eval_time: 130m
+        exp_samples:
+          - labels: 'jazo:gpu_allocated:tenant{tenant="a"}'
+            value: 1
+          - labels: 'jazo:gpu_allocated:tenant{tenant="b"}'
+            value: 0

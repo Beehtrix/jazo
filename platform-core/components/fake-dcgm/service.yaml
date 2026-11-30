@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: fake-dcgm
+  namespace: jazo-monitoring
+  labels:
+    app.kubernetes.io/name: fake-dcgm
+spec:
+  selector:
+    app.kubernetes.io/name: fake-dcgm
+  ports:
+    - name: metrics
+      port: 9400
+      targetPort: metrics
+      protocol: TCP

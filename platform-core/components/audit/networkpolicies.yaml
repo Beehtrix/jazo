@@ -1,0 +1,99 @@
+# Network isolation of the audit journal (J3a). Only the Loki and collector
+# pods are selected: the other pods of jazo-monitoring keep their traffic.
+# Kubelet probes come from the node and are not filtered by these policies,
+# nor is kubectl port-forward (it enters the pod's network namespace): the
+# jazo audit commands and the e2e reach Loki that way, without a rule.
+#
+# Loki runs without authentication (auth_enabled: false): its API (3100) is
+# reachable from the collector pods, which write the entries, and from the
+# Grafana pods (kube-prometheus-stack, datasource jazo-loki, read-only in
+# Grafana; only members of platform-admins open a Grafana session) and from
+# the jazo-api pods of jazo-console (J3b: the audit routes of the API, which
+# only read; the API is the gate that withholds the end users' identifiers
+# from tenant administrators), so nothing else writes or deletes entries
+# around the collector's token and field list. The API source is ONE from
+# element holding the namespaceSelector and the podSelector: two elements
+# would open the port to every pod of jazo-console. Prometheus is not admitted: Loki is not scraped. Loki reaches
+# itself on every port (gRPC 9095 of the compactor address, memberlist 7946).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: jazo-audit-loki
+  namespace: jazo-monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: loki
+      app.kubernetes.io/instance: jazo-audit-loki
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: opentelemetry-collector
+              app.kubernetes.io/instance: jazo-audit-collector
+      ports:
+        - port: 3100
+          protocol: TCP
+    # Pod labels of the Grafana Deployment of kube-prometheus-stack 92.22.0
+    # (sub-chart grafana 14.4.0, helm template).
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: grafana
+              app.kubernetes.io/instance: kube-prometheus-stack
+      ports:
+        - port: 3100
+          protocol: TCP
+    # Pod label of the Deployment jazo-api (platform-core/product/api).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: jazo-console
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: jazo-api
+      ports:
+        - port: 3100
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: loki
+              app.kubernetes.io/instance: jazo-audit-loki
+---
+# Collector: the audit port (8088) is reachable from the LiteLLM pods of
+# jazo-gateway only, the metrics port of its own telemetry (8888) from
+# Prometheus only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: jazo-audit-collector
+  namespace: jazo-monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: opentelemetry-collector
+      app.kubernetes.io/instance: jazo-audit-collector
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: jazo-gateway
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: litellm
+              app.kubernetes.io/instance: litellm
+      ports:
+        - port: 8088
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: 8888
+          protocol: TCP

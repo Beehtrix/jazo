@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rbac.yaml
+  - deployment.yaml
+  - service.yaml
+  - servicemonitor.yaml
+  - mcp.yaml
+# The operator reads the model catalogue once at start (--catalog-file). The
+# file lives outside this directory: Flux's kustomize-controller allows it,
+# `make kustomize-check` passes --load-restrictor LoadRestrictionsNone.
+# The name keeps its content hash (jazo-catalog-<hash>): a changed catalogue
+# changes the volume of the Deployment, so the operator restarts on it.
+configMapGenerator:
+  - name: jazo-catalog
+    namespace: jazo-product
+    files:
+      - catalog.yaml=../../models/catalog.yaml

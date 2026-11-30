@@ -1,0 +1,24 @@
+# GPU metrics (DCGM_FI_DEV_*): the DCGM exporter on cloud, a fake exporter with
+# the same metric names on local. The ServiceMonitor CRD comes from the
+# kube-prometheus-stack HelmRelease, applied by platform-apps. Not listed in
+# components/kustomization.yaml: platform-apps applies it on both profiles.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: gpu-metrics
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-apps
+  interval: 1m
+  path: ./components/dcgm
+  prune: true
+  wait: true
+  timeout: 5m
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars

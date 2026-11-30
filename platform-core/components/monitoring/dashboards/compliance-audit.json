@@ -1,0 +1,329 @@
+{
+  "uid": "jazo-compliance-audit",
+  "title": "Conformité et audit",
+  "description": "Journal d'audit des appels à la passerelle (Loki), volume et échecs, versions des composants. Réservé aux administrateurs de la plateforme.",
+  "tags": [
+    "jazo"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "version": 1,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "locataire",
+        "label": "Locataire",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "jazo-loki"
+        },
+        "query": "label_values({service_name=\"jazo-audit\"}, tenant)",
+        "definition": "label_values({service_name=\"jazo-audit\"}, tenant)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "text": [
+            "Tout"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1
+      },
+      {
+        "name": "statut",
+        "label": "Statut",
+        "type": "custom",
+        "query": "success,failure",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "text": [
+            "Tout"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "logs",
+      "title": "Journal d'audit",
+      "description": "Entrées du journal d'audit, filtrées par locataire et statut : une ligne JSON par appel, avec les seuls champs de la liste fermée (time, id, tenant, key, model, served_model, backend, call_type, prompt_tokens, completion_tokens, latency_ms, status, error_code, error_class, end_user). Ni prompt ni réponse. Une entrée peut apparaître deux fois (livraison au moins une fois) : même id. Lecture seule ; l'effacement passe par « jazo audit erase ».",
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "jazo-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "jazo-loki"
+          },
+          "expr": "{service_name=\"jazo-audit\", tenant=~\"$locataire\", status=~\"$statut\"} | keep tenant, status",
+          "queryType": "range",
+          "maxLines": 1000
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none"
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Entrées par jour",
+      "description": "Volume du journal : nombre d'entrées sur les 24 heures qui précèdent chaque point, par statut (locataires choisis). Loki aligne les requêtes sur leur pas : une barre par jour civil ne montrerait la journée en cours que le lendemain. Une entrée livrée deux fois (même id) compte deux fois.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "jazo-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "jazo-loki"
+          },
+          "expr": "sum by (status) (count_over_time({service_name=\"jazo-audit\", tenant=~\"$locataire\"}[1d]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "fillOpacity": 30
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Appels en échec",
+      "description": "Entrées au statut failure par locataire : refus de la passerelle (clé invalide, modèle inconnu, quota atteint) et erreurs du moteur. « _platform » regroupe les appels sans équipe, dont ceux d'une clé invalide.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "jazo-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "jazo-loki"
+          },
+          "expr": "sum by (tenant) (count_over_time({service_name=\"jazo-audit\", status=\"failure\", tenant=~\"$locataire\"}[$__auto]))",
+          "legendFormat": "{{tenant}}",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Versions des composants",
+      "description": "Révision appliquée par Flux de chaque composant : version du chart des HelmRelease, révision de l'artefact platform-core des Kustomization (kube-state-metrics, gotk_resource_info).",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (customresource_kind, namespace, name, revision) (gotk_resource_info)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "indexByName": {
+              "customresource_kind": 0,
+              "namespace": 1,
+              "name": 2,
+              "revision": 3
+            },
+            "renameByName": {
+              "customresource_kind": "Type",
+              "namespace": "Espace",
+              "name": "Nom",
+              "revision": "Révision"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Nom"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "text",
+      "title": "Accès administrateur",
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 0,
+        "y": 30
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**À venir (J4).** Journal des accès des administrateurs (Keycloak, Grafana, API Kubernetes) : prévu au jalon J4."
+      }
+    },
+    {
+      "id": 6,
+      "type": "text",
+      "title": "État du chiffrement",
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 30
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**À venir (J4).** État du chiffrement des données au repos et en transit : prévu au jalon J4."
+      }
+    },
+    {
+      "id": 7,
+      "type": "text",
+      "title": "Export PDF mensuel",
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 30
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**À venir (J4).** Rapport mensuel PDF (coûts, usage, audit) produit par jazo-api : prévu au jalon J4."
+      }
+    }
+  ]
+}

@@ -1,0 +1,372 @@
+{
+  "uid": "jazo-models",
+  "title": "Modèles",
+  "description": "Débit, latence, erreurs, file d'attente, répliques et révision des modèles servis (ModelDeployment), filtrés par la variable Modèle.",
+  "tags": [
+    "jazo"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "version": 1,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "modele",
+        "label": "Modèle",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(jazo_modeldeployment_info, name)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "definition": "label_values(jazo_modeldeployment_info, name)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": {
+          "text": [
+            "Tout"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Jetons par seconde",
+      "description": "Jetons (entrée et sortie) servis par seconde à travers la passerelle LiteLLM, par ModelDeployment.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, name) (rate(litellm_total_tokens_metric_total{namespace=\"jazo-gateway\"}[$__rate_interval]) * on (model_id) group_left (namespace, name) max by (namespace, name, model_id) (jazo_modeldeployment_litellm_model{name=~\"$modele\"}))",
+          "legendFormat": "{{namespace}}/{{name}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Latence p50 et p95",
+      "description": "Durée totale des requêtes vue par la passerelle LiteLLM (litellm_request_total_latency_metric), médiane et 95e centile, par ModelDeployment.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (namespace, name, le) (rate(litellm_request_total_latency_metric_bucket{namespace=\"jazo-gateway\"}[$__rate_interval]) * on (model_id) group_left (namespace, name) max by (namespace, name, model_id) (jazo_modeldeployment_litellm_model{name=~\"$modele\"})))",
+          "legendFormat": "{{namespace}}/{{name}} p50",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (namespace, name, le) (rate(litellm_request_total_latency_metric_bucket{namespace=\"jazo-gateway\"}[$__rate_interval]) * on (model_id) group_left (namespace, name) max by (namespace, name, model_id) (jazo_modeldeployment_litellm_model{name=~\"$modele\"})))",
+          "legendFormat": "{{namespace}}/{{name}} p95",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Taux d'erreur",
+      "description": "Part des requêtes en échec sur 5 minutes (litellm_proxy_failed_requests_metric sur litellm_proxy_total_requests_metric), par ModelDeployment. Les refus avant le routage (clé invalide, modèle inconnu) ne sont rattachés à aucun modèle : voir la vue « Conformité et audit ».",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum by (namespace, name) (rate(litellm_proxy_failed_requests_metric_total{namespace=\"jazo-gateway\"}[5m]) * on (model_id) group_left (namespace, name) max by (namespace, name, model_id) (jazo_modeldeployment_litellm_model{name=~\"$modele\"})) or sum by (namespace, name) (rate(litellm_proxy_total_requests_metric_total{namespace=\"jazo-gateway\"}[5m]) * on (model_id) group_left (namespace, name) max by (namespace, name, model_id) (jazo_modeldeployment_litellm_model{name=~\"$modele\"})) * 0) / (sum by (namespace, name) (rate(litellm_proxy_total_requests_metric_total{namespace=\"jazo-gateway\"}[5m]) * on (model_id) group_left (namespace, name) max by (namespace, name, model_id) (jazo_modeldeployment_litellm_model{name=~\"$modele\"})) > 0)",
+          "legendFormat": "{{namespace}}/{{name}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "File d'attente du moteur",
+      "description": "Requêtes en attente d'un emplacement dans le moteur : llamacpp:requests_deferred (llama.cpp) ou vllm:num_requests_waiting (vLLM). KEDA ajoute des répliques au-delà de la cible de file du modèle.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, service) (llamacpp:requests_deferred{service=~\"$modele\"}) * on (namespace, service) group_left () label_replace(max by (namespace, name) (jazo_modeldeployment_info{name=~\"$modele\"}), \"service\", \"$1\", \"name\", \"(.+)\")",
+          "legendFormat": "{{namespace}}/{{service}}",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, service) (vllm:num_requests_waiting{service=~\"$modele\"}) * on (namespace, service) group_left () label_replace(max by (namespace, name) (jazo_modeldeployment_info{name=~\"$modele\"}), \"service\", \"$1\", \"name\", \"(.+)\")",
+          "legendFormat": "{{namespace}}/{{service}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Répliques prêtes",
+      "description": "Répliques prêtes du Deployment de chaque ModelDeployment (kube-state-metrics).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (namespace, deployment) (kube_deployment_status_replicas_ready{deployment=~\"$modele\"}) * on (namespace, deployment) group_left () label_replace(max by (namespace, name) (jazo_modeldeployment_info{name=~\"$modele\"}), \"deployment\", \"$1\", \"name\", \"(.+)\")",
+          "legendFormat": "{{namespace}}/{{deployment}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Révision",
+      "description": "Modèle du catalogue, moteur et révision servis par chaque ModelDeployment (jazo_modeldeployment_info). La révision est le commit Hugging Face des modèles vLLM ; elle est vide pour llama.cpp, dont le fichier est fixé par son SHA-256 dans le catalogue.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (namespace, name, model, runtime, revision) (jazo_modeldeployment_info{name=~\"$modele\"})",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "indexByName": {
+              "namespace": 0,
+              "name": 1,
+              "model": 2,
+              "runtime": 3,
+              "revision": 4
+            },
+            "renameByName": {
+              "namespace": "Espace",
+              "name": "ModelDeployment",
+              "model": "Modèle du catalogue",
+              "runtime": "Moteur",
+              "revision": "Révision"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

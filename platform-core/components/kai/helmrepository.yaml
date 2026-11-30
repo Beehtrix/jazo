@@ -1,0 +1,11 @@
+# KAI Scheduler chart repository (OCI). Declared here and not in
+# infrastructure/controllers: only the cloud profile (Kustomization kai) uses it.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: kai-scheduler
+  namespace: flux-system
+spec:
+  type: oci
+  interval: 1h
+  url: oci://ghcr.io/kai-scheduler/kai-scheduler

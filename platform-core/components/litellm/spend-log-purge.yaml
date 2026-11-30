@@ -1,0 +1,109 @@
+# Purges the spend logs of LiteLLM older than the retention (D32): they keep
+# the identifier of the end user (column end_user) and, with the audit journal
+# (components/audit), would otherwise keep it for ever.
+#
+# LiteLLM's own setting (general_settings.maximum_spend_logs_retention_period)
+# is not used: in v1.108.2 its job runs one interval after the proxy starts
+# (never at startup) or on a cron (maximum_spend_logs_cleanup_cron), and the
+# product sets no schedule for the sake of a test. This job can be started by
+# hand: kubectl -n jazo-gateway create job --from=cronjob/spend-log-purge <name>.
+#
+# Three statements in one transaction (psql --single-transaction), in this
+# order: (1) LiteLLM_SpendLogs older than the retention; (2)
+# LiteLLM_DailyEndUserSpend (date is a YYYY-MM-DD string) older than it; (3)
+# LiteLLM_EndUserTable rows an administrator never touched (not blocked, no
+# alias, no budget, no object permission, no region, no default model, no
+# models) whose identifier is in neither of the two tables above any more. The retention (days) comes
+# from the cluster variable SPEND_LOG_RETENTION (audit.spendLogRetentionDays
+# of jazo.yaml, 35 by default); the env value is "<days>d" and the script
+# checks it is an integer of four digits at most, from 1 to 3650, before it
+# reaches psql. docs/j3b-reste-a-faire.md
+# says what stays.
+#
+# The job connects with the application user of litellm-db (the owner of the
+# tables of LiteLLM), from the Secret litellm-db-app of CloudNativePG, and
+# prints no value of it. Image: the one of litellm-db (VERSIONS.md); user 26 is
+# its postgres user. The namespace jazo-gateway has no NetworkPolicy.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: spend-log-purge
+  namespace: jazo-gateway
+spec:
+  schedule: "17 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 26
+            runAsGroup: 26
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: purge
+              image: ghcr.io/cloudnative-pg/postgresql:17.11-standard-trixie
+              imagePullPolicy: IfNotPresent
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  # RETENTION is "<days>d": a bare number would become an
+                  # integer once Flux has substituted it (kustomize drops the
+                  # quotes), which the API server refuses for an env value. No
+                  # dollar-brace expression in this script: Flux would
+                  # substitute it.
+                  case "$RETENTION" in
+                    *d) RETENTION_DAYS=$(printf '%s' "$RETENTION" | sed 's/d$//') ;;
+                    *) echo "RETENTION doit être un nombre de jours suivi de d" >&2; exit 1 ;;
+                  esac
+                  case "$RETENTION_DAYS" in
+                    ''|*[!0-9]*|?????*) echo "RETENTION doit être un entier de jours (4 chiffres au plus) suivi de d" >&2; exit 1 ;;
+                  esac
+                  if [ "$RETENTION_DAYS" -lt 1 ] || [ "$RETENTION_DAYS" -gt 3650 ]; then
+                    echo "RETENTION doit être compris entre 1 et 3650 jours" >&2
+                    exit 1
+                  fi
+                  psql --single-transaction -v ON_ERROR_STOP=1 -v days="$RETENTION_DAYS" <<'SQL'
+                  DELETE FROM "LiteLLM_SpendLogs" WHERE "startTime" < (now() AT TIME ZONE 'UTC') - make_interval(days => :'days'::int);
+                  DELETE FROM "LiteLLM_DailyEndUserSpend" WHERE "date" < to_char((now() AT TIME ZONE 'UTC') - make_interval(days => :'days'::int), 'YYYY-MM-DD');
+                  DELETE FROM "LiteLLM_EndUserTable" e WHERE NOT e.blocked AND e.alias IS NULL AND e.budget_id IS NULL AND e.object_permission_id IS NULL AND e.allowed_model_region IS NULL AND e.default_model IS NULL AND cardinality(e.models) = 0 AND NOT EXISTS (SELECT 1 FROM "LiteLLM_SpendLogs" s WHERE s.end_user = e.user_id) AND NOT EXISTS (SELECT 1 FROM "LiteLLM_DailyEndUserSpend" d WHERE d.end_user_id = e.user_id);
+                  SQL
+              env:
+                - name: RETENTION
+                  value: "${SPEND_LOG_RETENTION:=35}d"
+                - name: PGHOST
+                  value: litellm-db-rw
+                - name: PGDATABASE
+                  value: app
+                - name: PGSSLMODE
+                  value: require
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: litellm-db-app
+                      key: username
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: litellm-db-app
+                      key: password
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi

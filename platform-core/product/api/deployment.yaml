@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jazo-api
+  namespace: jazo-console
+  labels:
+    app.kubernetes.io/name: jazo-api
+spec:
+  # Stateless (no database, no file, no session): one replica is enough, and
+  # a replacement may overlap with the old pod.
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jazo-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jazo-api
+    spec:
+      serviceAccountName: jazo-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          # Pushed by `jazo install` (step 5), substituted by Flux from
+          # jazo-cluster-vars.
+          image: ${JAZO_API_IMAGE}
+          imagePullPolicy: IfNotPresent
+          args:
+            # Tokens are issued by the realm jazo, seen from the browser (the
+            # issuer is the public URL); the signing keys are read in-cluster.
+            - --issuer-url=https://auth.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}/realms/jazo
+            - --jwks-url=http://keycloak-service.jazo-auth.svc:8080/realms/jazo/protocol/openid-connect/certs
+            # Read by the audit routes (Loki) and the metrics routes
+            # (Prometheus); the currency labels the amounts of the metrics
+            # routes (cost.currency, published in jazo-cluster-vars).
+            - --loki-url=http://jazo-audit-loki.jazo-monitoring.svc:3100
+            - --prometheus-url=http://kube-prometheus-stack-prometheus.jazo-monitoring.svc:9090
+            - --cost-currency=${COST_CURRENCY:=EUR}
+            - --catalog-file=/etc/jazo/catalog.yaml
+            # The console (served by jazo-api, ADR 0012) frames the Grafana
+            # views from their own host; its origin enters the CSP. The final
+            # slash keeps the value a string even with empty variables (a
+            # trailing "host:" would read as a YAML key).
+            - --grafana-url=https://grafana.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}/
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          terminationMessagePolicy: FallbackToLogsOnError
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: catalog
+              mountPath: /etc/jazo
+              readOnly: true
+      volumes:
+        - name: catalog
+          configMap:
+            name: jazo-catalog

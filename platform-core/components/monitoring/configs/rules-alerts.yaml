@@ -1,0 +1,111 @@
+# Default alerts of JAZO (spec §5.7): GPU above 90 % for 30 minutes, model
+# in error, tenant quota at 80 %, certificate expiring in less than 15
+# days; and audit entries lost on their way to Loki (J3a: Loki itself is not
+# scraped, the collector counts what it fails to write); and a failed purge
+# of the spend logs of LiteLLM (J3c, D43). Alertmanager arrives in J4: until
+# then the alerts are listed by Prometheus and by the view « Santé
+# plateforme ». Each alert is tested at its threshold and just below it by
+# test/rules (testdata/alerts_test.yaml).
+#
+# The operator gauges are read through max by the labels of their object,
+# so that an object scraped from two operator pods during a rollout fires
+# once (as in rules-cost.yaml). The GPU utilisation is that of the JAZO DCGM
+# exporter only (dcgm-exporter on cloud, fake-dcgm on local, both in
+# jazo-monitoring): a provider's own exporter (Kapsule runs one) is not
+# counted twice, and the GPU keeps its pending time when the pod holding it
+# changes (exported_pod).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jazo-alerts
+  namespace: jazo-monitoring
+spec:
+  groups:
+    - name: jazo-alerts
+      interval: 1m
+      rules:
+        - alert: JazoGPUSaturated
+          expr: |
+            max by (hostname, gpu, modelName) (
+              DCGM_FI_DEV_GPU_UTIL_RATIO{namespace="jazo-monitoring"}
+            ) > 0.9
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: GPU {{ $labels.gpu }} du nœud {{ $labels.hostname }} saturé
+            description: Le GPU {{ $labels.gpu }} ({{ $labels.modelName }}) du nœud {{ $labels.hostname }} est utilisé à plus de 90 % depuis 30 minutes ({{ $value | humanizePercentage }} à la dernière mesure). Ajouter de la capacité GPU ou répartir les modèles sur d'autres nœuds.
+        - alert: JazoModelFailed
+          expr: max by (namespace, name) (jazo_modeldeployment_phase{phase="Failed"}) == 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: Modèle {{ $labels.namespace }}/{{ $labels.name }} en échec
+            description: Le ModelDeployment {{ $labels.name }} de l'espace {{ $labels.namespace }} est dans la phase Failed depuis 5 minutes. Consulter « kubectl describe modeldeployment {{ $labels.name }} -n {{ $labels.namespace }} » et les journaux de ses pods.
+        # A tenant without quota has no jazo_tenant_token_quota series; a
+        # quota of 0 (none) is excluded explicitly.
+        - alert: JazoTenantQuotaNearLimit
+          expr: |
+            max by (tenant) (jazo_tenant_tokens_used)
+              / max by (tenant) (jazo_tenant_token_quota > 0)
+              >= 0.8
+          labels:
+            severity: warning
+          annotations:
+            summary: Quota de jetons du locataire {{ $labels.tenant }} consommé à 80 % ou plus
+            description: Le locataire {{ $labels.tenant }} a consommé {{ $value | humanizePercentage }} de son quota mensuel de jetons. À 100 %, la passerelle bloque ses clés jusqu'au mois suivant ou jusqu'à une hausse du quota (jazo tenant).
+        # namespace is that of the Certificate (honorLabels on the
+        # cert-manager ServiceMonitor); a certificate never issued reports 0.
+        - alert: JazoCertificateExpiringSoon
+          expr: |
+            max by (namespace, name) (certmanager_certificate_expiration_timestamp_seconds > 0)
+              - time()
+              < 15 * 86400
+          labels:
+            severity: warning
+          annotations:
+            summary: Certificat {{ $labels.namespace }}/{{ $labels.name }} proche de l'expiration
+            description: Le certificat {{ $labels.name }} de l'espace {{ $labels.namespace }} expire dans {{ $value | humanizeDuration }}. cert-manager le renouvelle d'ordinaire bien avant l'échéance (un tiers de sa durée de validité) ; consulter « kubectl describe certificate {{ $labels.name }} -n {{ $labels.namespace }} » et l'état de son émetteur.
+        # Records the collector could not write to Loki after its retries
+        # (exporter otlp_http, retry on failure for up to 5 minutes by
+        # default): they are lost. A restart of Loki or of the collector
+        # gives a short burst; the alert needs failures over 15 minutes. The
+        # collector counter has no _total suffix (collector 0.163.2).
+        - alert: JazoAuditExportFailing
+          expr: |
+            sum(increase(otelcol_exporter_send_failed_log_records{namespace="jazo-monitoring", job="jazo-audit-collector"}[10m])) > 0
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: Entrées du journal d'audit perdues
+            description: Le collecteur n'a pas pu écrire {{ $value | humanize }} entrées du journal d'audit dans Loki sur les 10 dernières minutes, et des exports échouent depuis au moins 15 minutes. Les appels à la passerelle répondent toujours, mais leurs entrées sont perdues. Vérifier le pod jazo-audit-loki (jazo-monitoring), son volume et les journaux du collecteur jazo-audit-collector.
+        # The daily purge of the spend logs has not succeeded (D43, J3c):
+        # without it, the identifiers of end users stay in litellm-db beyond
+        # the retention. Read from the CronJob jazo-gateway/spend-log-purge
+        # (kube-state-metrics 2.20.0, cronjobs collector, on by default): its
+        # last success is more than 26 hours old (daily run at 03:17 UTC, one
+        # retry, 10 minutes at most per run), or, on a cluster where it never
+        # succeeded, the CronJob exists for more than 26 hours. A retry that
+        # succeeds raises nothing; the alert ends with the next successful
+        # run, a Job made by hand from the CronJob included. A machine off
+        # for more than a day raises it until the missed run is caught up.
+        # The plan read kube_job_status_failed instead: replaced, it fired on
+        # a successful retry, stayed up to two days after a failure, and saw
+        # neither a CronJob that does not run nor a purge that never ran.
+        - alert: JazoSpendLogPurgeFailed
+          expr: |
+            (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="jazo-gateway", cronjob="spend-log-purge"})) > 26 * 3600
+            or
+            (
+              (time() - max by (namespace, cronjob) (kube_cronjob_created{namespace="jazo-gateway", cronjob="spend-log-purge"})) > 26 * 3600
+              unless on (namespace, cronjob)
+              kube_cronjob_status_last_successful_time{namespace="jazo-gateway", cronjob="spend-log-purge"}
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Purge des journaux de dépenses sans réussite depuis plus de 26 heures
+            description: La purge quotidienne des journaux de dépenses de LiteLLM (CronJob spend-log-purge de l'espace jazo-gateway) n'a pas réussi depuis {{ $value | humanizeDuration }}. Tant qu'elle ne réussit pas, ces journaux gardent les identifiants des utilisateurs finaux au-delà de la rétention. Consulter « kubectl -n jazo-gateway get jobs » et les journaux du dernier Job (« kubectl -n jazo-gateway logs job/<nom> » ; base litellm-db, Secret litellm-db-app), puis relancer « kubectl -n jazo-gateway create job --from=cronjob/spend-log-purge <nom> ».

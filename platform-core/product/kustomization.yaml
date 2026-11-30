@@ -1,0 +1,10 @@
+# The product layer is applied by three Flux Kustomizations (clusters/local/
+# product.yaml): product-crds (./product/crds), product-operator
+# (./product/operator) then product-api (./product/api). This file renders
+# all three, for local inspection only.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - crds
+  - operator
+  - api

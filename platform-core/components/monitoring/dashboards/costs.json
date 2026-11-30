@@ -1,0 +1,460 @@
+{
+  "uid": "jazo-costs",
+  "title": "Coûts (FinOps)",
+  "description": "Coût des GPU réservés par locataire et par modèle (ADR 0010), coût par million de jetons, comparaison avec l'API de référence et projection mensuelle. Montants dans la devise de cost.currency (jazo.yaml).",
+  "tags": [
+    "jazo"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "version": 1,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Coût GPU-heure face au prix de référence",
+      "description": "Prix d'un GPU pendant une heure (section cost de jazo.yaml), coût de la plateforme par million de jetons sur la période, et prix d'un million de jetons de l'API de référence. Montants dans la devise de cost.currency (jazo.yaml).",
+      "gridPos": {
+        "h": 5,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "jazo:cost:gpu_hour",
+          "legendFormat": "Coût GPU-heure",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(sum_over_time(jazo:cost_per_hour:tenant[$__range])) / 60 / (sum(sum_over_time(jazo:tokens:tenant:rate1h[$__range])) * 60 > 0) * 1e6",
+          "legendFormat": "Coût JAZO par million de jetons",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "jazo:cost:api_reference_per_mtok",
+          "legendFormat": "Prix de référence par million de jetons",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Coût GPU-heure"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "modèle de coût non configuré",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Coût JAZO par million de jetons"
+              },
+              {
+                "id": "noValue",
+                "value": "aucun jeton sur la période"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Prix de référence par million de jetons"
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "prix de référence non saisi",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Projection mensuelle",
+      "description": "Coût horaire moyen de la plateforme sur les 7 derniers jours (ou depuis l'installation), multiplié par 730 heures. Montants dans la devise de cost.currency (jazo.yaml).",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg_over_time((sum(jazo:cost_per_hour:tenant))[7d:5m]) * 730",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Coût non attribué sur la période",
+      "description": "Coût des instances partagées sans trafic depuis 1 h (locataire « _non_attribue ») : capacité réservée que personne n'utilise. Montants dans la devise de cost.currency (jazo.yaml).",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(sum_over_time(jazo:cost_per_hour:tenant{tenant=\"_non_attribue\"}[$__range])) / 60 or on () vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "type": "bargauge",
+      "title": "Coût par locataire sur la période",
+      "description": "Coût des GPU réservés pour chaque locataire sur la période affichée : ses modèles dédiés, et sa part des instances partagées au prorata des jetons servis sur l'heure. Limites connues : un locataire supprimé ou arrêté garde une part d'une instance partagée jusqu'à 1 h ; « _non_attribue » porte le GPU d'une instance partagée sans trafic depuis 1 h ; « _platform » regroupe les appels sans équipe (clé d'administration). Montants dans la devise de cost.currency (jazo.yaml).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (tenant) (sum_over_time(jazo:cost_per_hour:tenant[$__range])) / 60",
+          "legendFormat": "{{tenant}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 5,
+      "type": "bargauge",
+      "title": "Coût par modèle sur la période",
+      "description": "Coût des GPU réservés par chaque ModelDeployment (espace/nom) sur la période affichée. Montants dans la devise de cost.currency (jazo.yaml).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (namespace, name) (sum_over_time(jazo:cost_per_hour:model[$__range])) / 60",
+          "legendFormat": "{{namespace}}/{{name}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 6,
+      "type": "bargauge",
+      "title": "Coût par million de jetons",
+      "description": "Coût de chaque locataire sur la période divisé par les jetons qu'il a consommés, ramené au million de jetons. Les jetons sont lissés sur l'heure (jazo:tokens:tenant:rate1h). Limites connues : un locataire supprimé ou arrêté garde une part d'une instance partagée jusqu'à 1 h ; « _non_attribue » porte le GPU d'une instance partagée sans trafic depuis 1 h ; « _platform » regroupe les appels sans équipe (clé d'administration). Montants dans la devise de cost.currency (jazo.yaml).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 13
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum by (tenant) (sum_over_time(jazo:cost_per_hour:tenant[$__range])) / 60) / (sum by (tenant) (sum_over_time(jazo:tokens:tenant:rate1h[$__range])) * 60 > 0) * 1e6",
+          "legendFormat": "{{tenant}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Coût horaire par locataire",
+      "description": "Coût par heure de chaque locataire (jazo:cost_per_hour:tenant), évalué chaque minute. Limites connues : un locataire supprimé ou arrêté garde une part d'une instance partagée jusqu'à 1 h ; « _non_attribue » porte le GPU d'une instance partagée sans trafic depuis 1 h ; « _platform » regroupe les appels sans équipe (clé d'administration). Montants dans la devise de cost.currency (jazo.yaml).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 13
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "jazo:cost_per_hour:tenant",
+          "legendFormat": "{{tenant}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "custom": {
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "fillOpacity": 30
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

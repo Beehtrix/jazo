@@ -1,0 +1,36 @@
+.DS_Store
+*.swp
+.env
+.env.*
+!.env.example
+.superpowers/
+bin/
+!internal/opimage/bin/
+internal/opimage/bin/jazo-operator-*
+!internal/apiimage/bin/
+internal/apiimage/bin/jazo-api-*
+dist/
+e2e-diag/
+__pycache__/
+*.pyc
+demo/c2/out/
+
+# Demo API keys (demo/scenarios/*.key, written by the demo script): never committed.
+*.key
+
+# Console (ADR 0012): repository-local Node.js toolchain, dependencies, Next.js
+# build and export; only the .gitkeep of the embedded export is committed.
+.tools/
+console/node_modules/
+console/.next/
+console/out/
+console/next-env.d.ts
+console/*.tsbuildinfo
+# Playwright results (make test-console): traces of failed tests.
+console/test-results/
+# Results of the journey of make e2e (step c10_console_browser removes them).
+console/test-results-cluster/
+console/playwright-report/
+!internal/api/ui/dist/
+internal/api/ui/dist/*
+!internal/api/ui/dist/.gitkeep

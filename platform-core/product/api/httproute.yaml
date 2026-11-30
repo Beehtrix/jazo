@@ -1,0 +1,24 @@
+# The REST API (/api/v1) and, from J3c, the console: the whole host
+# console.<domain>, one origin (D24, D29). Attached to the local wildcard
+# listener "https"; clusters/cloud re-attaches it to the listener "console".
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: console
+  namespace: jazo-console
+spec:
+  parentRefs:
+    - name: jazo
+      namespace: jazo-gateway
+      sectionName: https
+  hostnames:
+    - console.${JAZO_DOMAIN}
+  rules:
+    # Envoy's default route timeout is 15 s (see components/litellm); the
+    # creation of an API key waits up to 30 s for its Secret, and the server
+    # answers within 60 s (WriteTimeout). This route only, not the Gateway.
+    - timeouts:
+        request: 45s
+      backendRefs:
+        - name: jazo-api
+          port: 8080

@@ -1,0 +1,111 @@
+# The jazo.ai CRDs come before anything that could create a jazo.ai object.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: product-crds
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infra-controllers
+  interval: 1m
+  path: ./product/crds
+  prune: true
+  wait: true
+  timeout: 5m
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars
+---
+# The operator refuses to start without the KEDA ScaledObject and the
+# ServiceMonitor CRDs, and talks to LiteLLM, Keycloak and Prometheus: it
+# waits for platform-apps.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: product-operator
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-apps
+    - name: product-crds
+  interval: 1m
+  path: ./product/operator
+  prune: true
+  wait: true
+  timeout: 5m
+  # The cloud registry is private: `jazo install --profile cloud` creates the
+  # pull secret jazo-product/jazo-registry.
+  patches:
+    - target:
+        kind: Deployment
+        name: jazo-operator
+      patch: |
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: jazo-operator
+        spec:
+          template:
+            spec:
+              imagePullSecrets:
+                - name: jazo-registry
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars
+---
+# jazo-api (closed part, ADR 0011): its own Kustomization, so that it can be
+# removed whole. It reads the CRDs and the operator's objects and verifies
+# tokens of the Keycloak realm; Keycloak is up once platform-apps is, which
+# product-operator already waits for.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: product-api
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: product-operator
+  interval: 1m
+  path: ./product/api
+  prune: true
+  wait: true
+  timeout: 5m
+  # The cloud registry is private: `jazo install --profile cloud` creates the
+  # pull secret jazo-console/jazo-registry. One HTTPS listener per host on the
+  # cloud Gateway (see platform-apps).
+  patches:
+    - target:
+        kind: Deployment
+        name: jazo-api
+      patch: |
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: jazo-api
+        spec:
+          template:
+            spec:
+              imagePullSecrets:
+                - name: jazo-registry
+    - target:
+        kind: HTTPRoute
+        name: console
+      patch: |
+        - op: replace
+          path: /spec/parentRefs/0/sectionName
+          value: console
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars

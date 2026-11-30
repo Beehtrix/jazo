@@ -1,0 +1,12 @@
+# Common part of the cloud infra-configs, whatever the TLS mode: the Gateway
+# (one HTTPS listener per host), its Envoy Service of type LoadBalancer on the
+# reserved IP, and the HTTP->HTTPS redirect shared with the local profile
+# (Flux allows files outside this directory). The issuers and certificates
+# come from the mode directory (cloud-http01 or cloud-dns01, chosen by
+# JAZO_TLS_MODE in clusters/cloud/infra-configs.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - envoyproxy.yaml
+  - gateway.yaml
+  - ../http-redirect.yaml

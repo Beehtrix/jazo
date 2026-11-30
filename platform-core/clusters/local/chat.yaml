@@ -1,0 +1,26 @@
+# Open WebUI (components/chat): after the operator, which writes its
+# connection Secret jazo-chat/openwebui-connections (a disabled connection
+# until the chat tenant has its key), and after the data layer (database
+# jazo-chat/openwebui-db). Nothing depends on it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: chat
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: product-operator
+    - name: platform-data
+  interval: 1m
+  path: ./components/chat
+  prune: true
+  wait: true
+  # First install: the 1.6 GB image (HelmRelease timeout 15m).
+  timeout: 20m
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars

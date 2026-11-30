@@ -1,0 +1,28 @@
+# JAZO — configuration d'une installation « local » (essai sur un poste,
+# dans Docker, sans GPU).
+#
+# Ce fichier reprend les valeurs par défaut : « jazo install --profile local »
+# fait la même chose sans fichier. Copiez-le sous le nom jazo.yaml pour
+# changer un port ou une durée de conservation, puis lancez :
+#   jazo preflight --config jazo.yaml
+
+name: jazo                      # nom de l'installation ; état local dans ~/.jazo/clusters/jazo
+profile: local
+
+# Les noms api, auth, chat, console et grafana de ce domaine désignent votre
+# propre poste : la plateforme n'est pas joignable depuis le réseau.
+domain: 127.0.0.1.sslip.io
+
+allowInternet: true             # les images et le modèle sont téléchargés à l'installation
+
+ports:                          # publiés sur 127.0.0.1 seulement
+  http: 8080
+  https: 8443
+
+registry:                       # registre local créé par jazo
+  name: jazo-registry
+  port: 5111
+
+audit:
+  retentionDays: 365            # journal d'audit, de 1 à 3650 jours
+  spendLogRetentionDays: 35     # journaux de dépenses de la passerelle

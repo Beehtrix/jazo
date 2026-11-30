@@ -1,0 +1,35 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: selfsigned
+  namespace: cert-manager
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: jazo-local-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: JAZO Local CA
+  # Ten years, renewed one year before expiry (cert-manager's default is 90 days).
+  duration: 87600h
+  renewBefore: 8760h
+  secretName: jazo-local-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: jazo-local-ca
+spec:
+  ca:
+    secretName: jazo-local-ca

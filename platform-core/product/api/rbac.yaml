@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jazo-api
+  namespace: jazo-console
+---
+# What the REST API reads and writes: the jazo.ai objects, nothing else. No
+# Secret at cluster scope (D31): the API is exposed on the network and must not
+# read the LiteLLM master key or the Keycloak password. The operator grants it
+# a Role (get on Secrets) in each tenant-<name> namespace, for the value of a
+# new key only. Writes are server-side apply (patch); the one `update` is on
+# tenants, for the allowedModels list of a deployed or deleted model (the
+# read-modify-write of product.AddAllowedModels and RemoveAllowedModels, shared
+# with the CLI).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: jazo-api
+rules:
+  - apiGroups: ["jazo.ai"]
+    resources:
+      - tenants
+      - apikeys
+      - modeldeployments
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: ["jazo.ai"]
+    resources: ["tenants"]
+    verbs: ["update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: jazo-api
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: jazo-api
+subjects:
+  - kind: ServiceAccount
+    name: jazo-api
+    namespace: jazo-console

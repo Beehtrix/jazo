@@ -1,0 +1,19 @@
+# The ServiceMonitor CRD comes from kube-prometheus-stack (platform-apps,
+# which product-operator depends on).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: jazo-operator
+  namespace: jazo-product
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jazo-operator
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      # The jazo_modeldeployment_* gauges carry the namespace of the
+      # ModelDeployment: keep it rather than the namespace of the target
+      # (jazo-product), which would rename it exported_namespace.
+      honorLabels: true

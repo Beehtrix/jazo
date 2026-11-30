@@ -1,0 +1,67 @@
+# LiteLLM proxy configuration. The litellm HelmRelease merges this document
+# into its values (spec.valuesFrom); the chart renders proxy_config as
+# /etc/litellm/config.yaml.
+#
+# No model_list: the models are stored in the database, registered by the
+# jazo operator from the ModelDeployments (store_model_in_db).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-proxy-config
+  namespace: jazo-gateway
+data:
+  values.yaml: |
+    proxy_config:
+      litellm_settings:
+        # No personal data in Prometheus (J3a): the labels naming the end
+        # user, the LiteLLM user, its e-mail and alias, the caller's IP and
+        # user agent are dropped from every LiteLLM metric at the source; a
+        # series summed over them keeps its counts. The audit journal drops
+        # the caller IP, and jazo audit erase does not reach Prometheus.
+        # Listed before callbacks: the prometheus logger reads it when it is
+        # created (v1.108.2, litellm/integrations/prometheus.py,
+        # _parse_exclude_config; an unknown label name stops LiteLLM).
+        # test/policy (TestLiteLLM_noPersonalDataLabels), e2e (g2-f).
+        prometheus_exclude_labels:
+          - end_user
+          - user
+          - user_email
+          - user_alias
+          - client_ip
+          - user_agent
+        # jazo_audit: the audit journal (J3a). Every call, success or failure,
+        # is posted to the audit collector (callback_settings.jazo_audit
+        # below), which keeps the closed list of audit fields. It is listed
+        # here and not under success_callback / failure_callback: in
+        # v1.108.2 a named generic_api logger placed in those lists is never
+        # given the events of an async call (the proxy's), checked on the
+        # image. Under callbacks it receives both successes and failures.
+        callbacks:
+          - prometheus
+          - jazo_audit
+        # Prompts and responses are redacted from every logging payload
+        # before it leaves LiteLLM (the client header
+        # litellm-disable-message-redaction is ignored, checked on the image).
+        turn_off_message_logging: true
+        json_logs: true
+        drop_params: true
+      # The token header X-Jazo-Audit-Token comes from GENERIC_LOGGER_HEADERS
+      # (Secret litellm-audit, environmentSecrets of the HelmRelease). With
+      # three retries (1, 2 then 4 s apart) on a transport error or a 5xx; a
+      # batch still refused is dropped and the call itself is not affected.
+      callback_settings:
+        jazo_audit:
+          callback_type: generic_api
+          endpoint: http://jazo-audit-collector.jazo-monitoring.svc:8088/audit
+          headers:
+            Content-Type: application/x-ndjson
+          log_format: ndjson
+          event_types:
+            - llm_api_success
+            - llm_api_failure
+          max_retries: 3
+          retry_delay: 1
+      general_settings:
+        master_key: os.environ/PROXY_MASTER_KEY
+        store_prompts_in_spend_logs: false
+        store_model_in_db: true

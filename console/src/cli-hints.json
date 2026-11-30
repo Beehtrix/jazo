@@ -1,0 +1,8 @@
+{
+  "overview": "jazo status",
+  "tenants": "jazo tenant list",
+  "models": "jazo model list",
+  "keys": "jazo key list --tenant {tenant}",
+  "erasures": "jazo audit erasures",
+  "erase": "jazo audit erase --tenant {tenant}"
+}

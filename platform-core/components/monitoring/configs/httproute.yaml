@@ -1,0 +1,26 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grafana
+  namespace: jazo-monitoring
+spec:
+  parentRefs:
+    - name: jazo
+      namespace: jazo-gateway
+      sectionName: https
+  hostnames:
+    - grafana.${JAZO_DOMAIN}
+  rules:
+    # The console frames the Grafana views (D38): its origin only, the one a
+    # browser serialises (no :443 in cloud). Set, not added: Grafana 13.3.0
+    # sends no Content-Security-Policy of its own (content_security_policy is
+    # false), so this is the policy of every Grafana page.
+    - filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Content-Security-Policy
+                value: frame-ancestors ${JAZO_CONSOLE_ORIGIN}
+      backendRefs:
+        - name: kube-prometheus-stack-grafana
+          port: 80

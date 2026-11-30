@@ -1,0 +1,526 @@
+{
+  "uid": "jazo-gpu-capacity",
+  "title": "Capacité GPU",
+  "description": "Utilisation et mémoire des GPU (exportateur DCGM de JAZO), GPU réservés par les modèles, files et préemptions de KAI.",
+  "tags": [
+    "jazo"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "version": 1,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Source des métriques GPU",
+      "description": "En profil local, il n'y a pas de GPU : le faux exportateur DCGM (fake-dcgm) rejoue une charge simulée et chaque réplique prête d'un modèle llama.cpp compte 0,5 GPU réservé. En profil cloud, les valeurs viennent de l'exportateur DCGM des nœuds GPU.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(up{namespace=\"jazo-monitoring\", job=\"fake-dcgm\"}) or (max(up{namespace=\"jazo-monitoring\", job=\"dcgm-exporter\"}) + 2)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "aucun exportateur DCGM",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "exportateur simulé injoignable",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "métriques simulées (profil local)",
+                  "index": 1
+                },
+                "2": {
+                  "text": "exportateur DCGM injoignable",
+                  "color": "red",
+                  "index": 2
+                },
+                "3": {
+                  "text": "exportateur DCGM (GPU réels)",
+                  "index": 3
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "GPU inactifs",
+      "description": "Nombre de GPU dont l'utilisation est restée sous 5 % pendant les 15 dernières minutes.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(max_over_time((max by (hostname, gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{namespace=\"jazo-monitoring\"}))[15m:1m]) < 0.05) or on () vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "GPU réservés par locataire face au total",
+      "description": "GPU réservés par les répliques prêtes des modèles, attribués à chaque locataire (jazo:gpu_allocated:tenant), et nombre de GPU vus par l'exportateur DCGM. Limites connues : un locataire supprimé ou arrêté garde une part d'une instance partagée jusqu'à 1 h ; « _non_attribue » porte le GPU d'une instance partagée sans trafic depuis 1 h ; « _platform » regroupe les appels sans équipe (clé d'administration).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "jazo:gpu_allocated:tenant",
+          "legendFormat": "{{tenant}}",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(max by (hostname, gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{namespace=\"jazo-monitoring\"}))",
+          "legendFormat": "GPU du cluster",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "fillOpacity": 30
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "custom.stacking",
+                "value": {
+                  "mode": "none",
+                  "group": "B"
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "bargauge",
+      "title": "Utilisation par nœud",
+      "description": "Utilisation moyenne des GPU de chaque nœud (dernière mesure).",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg by (hostname) (max by (hostname, gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{namespace=\"jazo-monitoring\"}))",
+          "legendFormat": "{{hostname}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 5,
+      "type": "bargauge",
+      "title": "Mémoire utilisée par nœud",
+      "description": "Part de la mémoire des GPU de chaque nœud occupée (dernière mesure).",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (hostname) (max by (hostname, gpu) (DCGM_FI_DEV_FB_USED_BYTES{namespace=\"jazo-monitoring\"})) / (sum by (hostname) (max by (hostname, gpu) (DCGM_FI_DEV_FB_USED_BYTES{namespace=\"jazo-monitoring\"})) + sum by (hostname) (max by (hostname, gpu) (DCGM_FI_DEV_FB_FREE_BYTES{namespace=\"jazo-monitoring\"})))",
+          "legendFormat": "{{hostname}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Utilisation par GPU",
+      "description": "Utilisation de chaque GPU (DCGM_FI_DEV_GPU_UTIL_RATIO). L'alerte JazoGPUSaturated se déclenche au-delà de 90 % pendant 30 minutes.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (hostname, gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO{namespace=\"jazo-monitoring\"})",
+          "legendFormat": "{{hostname}} / GPU {{gpu}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Mémoire utilisée par GPU",
+      "description": "Mémoire occupée de chaque GPU (DCGM_FI_DEV_FB_USED_BYTES).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (hostname, gpu) (DCGM_FI_DEV_FB_USED_BYTES{namespace=\"jazo-monitoring\"})",
+          "legendFormat": "{{hostname}} / GPU {{gpu}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Files KAI : GPU alloués par file",
+      "description": "GPU alloués à chaque file de KAI Scheduler (kai_queue_allocated_gpus, contrôleur de files). KAI n'est installé qu'en profil cloud.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (queue_name) (kai_queue_allocated_gpus)",
+          "legendFormat": "{{queue_name}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "sans objet en profil local (KAI absent)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Préemptions KAI",
+      "description": "Tentatives de préemption de l'ordonnanceur KAI sur l'heure écoulée (kai_total_preemption_attempts). KAI n'est installé qu'en profil cloud.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(kai_total_preemption_attempts[1h]))",
+          "legendFormat": "tentatives sur 1 h",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "sans objet en profil local (KAI absent)"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ]
+}

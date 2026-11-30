@@ -1,0 +1,13 @@
+# Audit journal (J3a): LiteLLM posts its logging payload to the collector,
+# which keeps the closed list of audit fields and writes them to Loki.
+# Applied by the Flux Kustomization platform-apps, whose post-build
+# substitution turns the escaped $$ of collector-config.yaml into $ and
+# ${AUDIT_RETENTION} into the retention of jazo.yaml (test/policy/audit_test.go).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - helmrepositories.yaml
+  - collector-config.yaml
+  - loki.yaml
+  - otel-collector.yaml
+  - networkpolicies.yaml

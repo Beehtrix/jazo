@@ -1,0 +1,273 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-prometheus-stack
+  namespace: jazo-monitoring
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: kube-prometheus-stack
+      version: 92.22.0
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+        namespace: flux-system
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  values:
+    # Alerting arrives in J4.
+    alertmanager:
+      enabled: false
+    # k3s embeds these components in its server process: there is nothing to
+    # scrape, so their targets would stay down.
+    kubeControllerManager:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeEtcd:
+      enabled: false
+    kubeProxy:
+      enabled: false
+    prometheus:
+      prometheusSpec:
+        # Select every ServiceMonitor and PodMonitor, in every namespace.
+        serviceMonitorSelectorNilUsesHelmValues: false
+        serviceMonitorNamespaceSelector: {}
+        podMonitorSelectorNilUsesHelmValues: false
+        # Select every PrometheusRule, in every namespace (jazo-cost, ADR 0010).
+        ruleSelectorNilUsesHelmValues: false
+        ruleNamespaceSelector: {}
+        retention: 7d
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              accessModes:
+                - ReadWriteOnce
+              resources:
+                requests:
+                  storage: 5Gi
+        # Local profile: request sized for a 2-vCPU host (see models/local);
+        # memory from measurement (488 MiB used, 10 Nov 2026, + ~30 %).
+        resources:
+          requests:
+            cpu: 100m
+            memory: 640Mi
+    # State and revision of the Flux Kustomizations and HelmReleases
+    # (gotk_resource_info, view « Santé plateforme »; namespace is that of
+    # the object, the chart scrapes with honorLabels), from the objects
+    # themselves: kube-state-metrics 2.20.0 (sub-chart 9.0.0) reads them
+    # through customResourceState, with list and watch on both kinds.
+    kube-state-metrics:
+      rbac:
+        extraRules:
+          - apiGroups:
+              - kustomize.toolkit.fluxcd.io
+            resources:
+              - kustomizations
+            verbs:
+              - list
+              - watch
+          - apiGroups:
+              - helm.toolkit.fluxcd.io
+            resources:
+              - helmreleases
+            verbs:
+              - list
+              - watch
+      customResourceState:
+        enabled: true
+        config:
+          kind: CustomResourceStateMetrics
+          spec:
+            resources:
+              - groupVersionKind:
+                  group: kustomize.toolkit.fluxcd.io
+                  version: v1
+                  kind: Kustomization
+                metricNamePrefix: gotk
+                metrics:
+                  - name: resource_info
+                    help: State of a Flux Kustomization (1 for the current state).
+                    each:
+                      type: Info
+                      info:
+                        labelsFromPath:
+                          name:
+                            - metadata
+                            - name
+                    labelsFromPath:
+                      namespace:
+                        - metadata
+                        - namespace
+                      ready:
+                        - status
+                        - conditions
+                        - "[type=Ready]"
+                        - status
+                      reason:
+                        - status
+                        - conditions
+                        - "[type=Ready]"
+                        - reason
+                      revision:
+                        - status
+                        - lastAppliedRevision
+                      suspended:
+                        - spec
+                        - suspend
+              - groupVersionKind:
+                  group: helm.toolkit.fluxcd.io
+                  version: v2
+                  kind: HelmRelease
+                metricNamePrefix: gotk
+                metrics:
+                  - name: resource_info
+                    help: State of a Flux HelmRelease (1 for the current state).
+                    each:
+                      type: Info
+                      info:
+                        labelsFromPath:
+                          name:
+                            - metadata
+                            - name
+                    labelsFromPath:
+                      namespace:
+                        - metadata
+                        - namespace
+                      ready:
+                        - status
+                        - conditions
+                        - "[type=Ready]"
+                        - status
+                      reason:
+                        - status
+                        - conditions
+                        - "[type=Ready]"
+                        - reason
+                      revision:
+                        - status
+                        - history
+                        - "0"
+                        - chartVersion
+                      suspended:
+                        - spec
+                        - suspend
+    grafana:
+      enabled: true
+      admin:
+        existingSecret: grafana-admin
+        userKey: admin-user
+        passwordKey: admin-password
+      extraSecretMounts:
+        - name: grafana-oidc-client
+          secretName: grafana-oidc-client
+          mountPath: /etc/secrets/grafana-oidc-client
+          readOnly: true
+      grafana.ini:
+        server:
+          root_url: https://grafana.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}
+        # No outbound call to grafana.com (usage reporting, update checks).
+        analytics:
+          reporting_enabled: false
+          check_for_updates: false
+          check_for_plugin_updates: false
+          feedback_links_enabled: false
+        # Grafana is reserved to the platform administrators (spec §5.7): a
+        # Viewer could query every datasource, the audit journal included
+        # (D15). No anonymous access, no sign-up form; an OIDC login gets a
+        # role (Viewer) only for a member of the Keycloak group platform-admins, and
+        # role_attribute_strict refuses every other login (Grafana 13.3.0:
+        # no role from the path and strict mapping give no org role, so the
+        # login fails; auto_assign_org_role is never applied).
+        auth.anonymous:
+          enabled: false
+        # The console frames the six views (D38, Grafana 13.3.0):
+        # allow_embedding drops the X-Frame-Options: deny of every page
+        # (pkg/middleware/middleware.go); the route grafana
+        # (configs/httproute.yaml) lets the console origin only frame them
+        # (Content-Security-Policy: frame-ancestors). Grafana emits no
+        # Content-Security-Policy of its own (content_security_policy false
+        # by default), and its session cookie keeps SameSite=Lax (the
+        # default): console and Grafana are two origins of the same site, so
+        # it is sent in the frame.
+        security:
+          allow_embedding: true
+        users:
+          allow_sign_up: false
+        auth.generic_oauth:
+          enabled: true
+          name: Keycloak
+          # Creates the Grafana user of an administrator at its first login.
+          allow_sign_up: true
+          client_id: grafana
+          client_secret: $__file{/etc/secrets/grafana-oidc-client/client-secret}
+          scopes: openid profile email
+          # The browser goes to the external URL; Grafana itself calls the
+          # in-cluster service, because Keycloak's external discovery document
+          # drops the gateway port from its endpoint URLs.
+          auth_url: https://auth.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}/realms/jazo/protocol/openid-connect/auth
+          token_url: http://keycloak-service.jazo-auth.svc:8080/realms/jazo/protocol/openid-connect/token
+          api_url: http://keycloak-service.jazo-auth.svc:8080/realms/jazo/protocol/openid-connect/userinfo
+          # The group gets Viewer: it keeps the views, loses Explore (free
+          # queries go through jazo audit). An organisation Admin could create
+          # a second datasource pointing at Loki, whose proxy would not refuse
+          # push or delete (the refusal is per datasource type), and an Editor
+          # very probably manages alerting contact points, whose webhooks and
+          # tests are sent from the Grafana pod that the Loki NetworkPolicy
+          # admits (not exercised). The local account of the Secret
+          # grafana-admin is the only administrator.
+          role_attribute_path: contains(groups[*], 'platform-admins') && 'Viewer'
+          role_attribute_strict: true
+          use_pkce: true
+          tls_skip_verify_insecure: false
+          # The Grafana session follows the Keycloak session (J3c, final
+          # review I2). Grafana 13.3.0 checks the OAuth token of a session
+          # at each request (post-auth hook SyncOauthTokenHook, cached at
+          # most until the token expiry minus 10 s); once the access or
+          # identity token has expired (5 min, realm default) it refreshes
+          # it, and a refused refresh revokes the Grafana session. Keycloak
+          # 26.8.2 refuses the refresh of an ended session (TokenManager
+          # validateToken, « Session not active »). Without it the session
+          # lived on after a logout from the console or from Keycloak, up to
+          # 7 days idle and 30 days in all (Grafana defaults). The refresh
+          # token is an ordinary one, bound to the Keycloak session: never
+          # offline_access, neither in scopes nor on the client grafana
+          # (components/keycloak/realm-jazo.yaml).
+          use_refresh_token: true
+          # /login goes straight to Keycloak (pkg/api/login.go): the frame of
+          # the console signs in through redirects while the Keycloak session
+          # lives, without a click. The local account grafana-admin signs in
+          # at /login?disableAutoLogin (README).
+          auto_login: true
+      # Audit journal (components/audit): read-only datasource, reachable
+      # because the Loki NetworkPolicy admits the Grafana pods on 3100. The
+      # Prometheus datasource of the chart has the uid prometheus.
+      additionalDataSources:
+        - name: Journal d'audit
+          uid: jazo-loki
+          type: loki
+          access: proxy
+          url: http://jazo-audit-loki.jazo-monitoring.svc:3100
+          editable: false
+          jsonData:
+            maxLines: 1000
+      sidecar:
+        # The six JAZO views (components/monitoring/dashboards) go to the
+        # folder named by their annotation grafana_folder (JAZO); the
+        # dashboards of the chart, without it, stay at the root.
+        dashboards:
+          enabled: true
+          folderAnnotation: grafana_folder
+          provider:
+            foldersFromFilesStructure: true
+        # Alertmanager is disabled: do not provision a datasource pointing at it.
+        datasources:
+          alertmanager:
+            enabled: false

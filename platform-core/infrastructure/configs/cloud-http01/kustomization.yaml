@@ -1,0 +1,9 @@
+# Cloud infra-configs, TLS mode http01 (JAZO_TLS_MODE=http01): Let's Encrypt
+# through ACME HTTP-01 on the "http" listener of the Gateway, one certificate
+# per host (the Secrets the listeners of cloud-base reference).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../cloud-base
+  - issuers.yaml
+  - certificates.yaml

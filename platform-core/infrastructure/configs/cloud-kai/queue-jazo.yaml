@@ -1,0 +1,24 @@
+# Root KAI queue of the platform: every tenant queue (created by the jazo
+# operator from Tenant.spec.gpuQuota) has it as parent. No parent, nothing
+# capped (quota and limit -1: the tenant queues carry the real quotas).
+# The queues of the chart itself (default-parent-queue, default-queue) are left
+# as installed.
+apiVersion: scheduling.run.ai/v2
+kind: Queue
+metadata:
+  name: jazo
+spec:
+  displayName: JAZO
+  resources:
+    gpu:
+      quota: -1
+      limit: -1
+      overQuotaWeight: 1
+    cpu:
+      quota: -1
+      limit: -1
+      overQuotaWeight: 1
+    memory:
+      quota: -1
+      limit: -1
+      overQuotaWeight: 1

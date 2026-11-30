@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Keycloak operator 26.8.2, vendored verbatim from
+# https://github.com/keycloak/keycloak-k8s-resources/tree/26.8.2/kubernetes
+namespace: jazo-auth
+resources:
+  - crds.yaml
+  - operator.yaml
+patches:
+  # The namespace transformer does not rewrite ClusterRoleBinding subjects
+  # (upstream hard-codes namespace "keycloak"); point it at jazo-auth.
+  - target:
+      kind: ClusterRoleBinding
+      name: keycloak-operator-clusterrole-binding
+    patch: |-
+      - op: replace
+        path: /subjects/0/namespace
+        value: jazo-auth
+  # Local profile: upstream requests 300m CPU; sized for a 2-vCPU host
+  # (see models/local). Limits are left as upstream ships them.
+  - target:
+      kind: Deployment
+      name: keycloak-operator
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 100m
+      # Memory request from measurement (207 MiB used, 10 Nov 2026; upstream
+      # requests its 450Mi limit), limit unchanged.
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 272Mi

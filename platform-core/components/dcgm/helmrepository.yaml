@@ -1,0 +1,11 @@
+# NVIDIA DCGM exporter chart repository. Declared here and not in
+# infrastructure/controllers: only the cloud profile (Kustomization gpu-metrics)
+# uses it.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: dcgm-exporter
+  namespace: flux-system
+spec:
+  interval: 1h
+  url: https://nvidia.github.io/dcgm-exporter/helm-charts

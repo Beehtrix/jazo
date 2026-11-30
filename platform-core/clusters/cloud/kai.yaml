@@ -1,0 +1,45 @@
+# KAI Scheduler, cloud profile only (GPU serving; the local profile has no GPU
+# and no KAI). Not listed in components/kustomization.yaml: platform-apps would
+# otherwise apply it on local too. test/policy/layering_test.go pins both graphs.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kai
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-apps
+  interval: 1m
+  path: ./components/kai
+  prune: true
+  wait: true
+  timeout: 15m
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars
+---
+# The root queue jazo, applied once the Queue CRD is served by the chart.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: kai-configs
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: kai
+  interval: 1m
+  path: ./infrastructure/configs/cloud-kai
+  prune: true
+  wait: true
+  timeout: 5m
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars

@@ -1,0 +1,47 @@
+# Cloud infra-configs, TLS mode dns01 (JAZO_TLS_MODE=dns01, lab default):
+# Let's Encrypt through ACME DNS-01 with the Scaleway webhook, one wildcard
+# certificate for *.${JAZO_DOMAIN} and ${JAZO_DOMAIN} that the five HTTPS
+# listeners of cloud-base share. The `test` operations make the patch fail
+# if the listeners of cloud-base move.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../cloud-base
+  - scaleway-webhook.yaml
+  - issuers.yaml
+  - certificate.yaml
+patches:
+  - target:
+      kind: Gateway
+      name: jazo
+    patch: |
+      - op: test
+        path: /spec/listeners/1/name
+        value: api
+      - op: replace
+        path: /spec/listeners/1/tls/certificateRefs/0/name
+        value: jazo-wildcard-tls
+      - op: test
+        path: /spec/listeners/2/name
+        value: auth
+      - op: replace
+        path: /spec/listeners/2/tls/certificateRefs/0/name
+        value: jazo-wildcard-tls
+      - op: test
+        path: /spec/listeners/3/name
+        value: grafana
+      - op: replace
+        path: /spec/listeners/3/tls/certificateRefs/0/name
+        value: jazo-wildcard-tls
+      - op: test
+        path: /spec/listeners/4/name
+        value: chat
+      - op: replace
+        path: /spec/listeners/4/tls/certificateRefs/0/name
+        value: jazo-wildcard-tls
+      - op: test
+        path: /spec/listeners/5/name
+        value: console
+      - op: replace
+        path: /spec/listeners/5/tls/certificateRefs/0/name
+        value: jazo-wildcard-tls

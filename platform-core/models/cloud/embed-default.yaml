@@ -1,0 +1,18 @@
+# Embedding model of the chat RAG (J2d), the same in both profiles: rendered
+# by the jazo operator from the catalogue entry bge-m3 (task embed, served
+# with --embeddings) and registered in LiteLLM as bge-m3 and embed-default
+# (model_info.mode embedding). Shared in jazo-models, so the installer adds
+# both names to the allowedModels of the default tenant.
+apiVersion: jazo.ai/v1alpha1
+kind: ModelDeployment
+metadata:
+  name: embed-default
+  namespace: jazo-models
+spec:
+  model: bge-m3
+  aliases:
+    - embed-default
+  autoscaling:
+    minReplicas: 1
+    maxReplicas: 1
+    queueTarget: 4

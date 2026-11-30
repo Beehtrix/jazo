@@ -1,0 +1,50 @@
+# jazo-platform: the read-only MCP server of the operator (Streamable HTTP,
+# port 8090, path /mcp, bearer token of the Secret jazo-platform-mcp),
+# declared in Open WebUI as a tool server for its admins (platform-admins).
+# ADR 0008.
+apiVersion: v1
+kind: Service
+metadata:
+  name: jazo-platform-mcp
+  namespace: jazo-product
+  labels:
+    app.kubernetes.io/name: jazo-operator
+spec:
+  selector:
+    app.kubernetes.io/name: jazo-operator
+  ports:
+    - name: mcp
+      port: 8090
+      targetPort: mcp
+      protocol: TCP
+---
+# Only the Open WebUI pods reach the MCP port. The metrics (Prometheus) and
+# probe (kubelet) ports keep any source, as before this policy existed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: jazo-platform-mcp
+  namespace: jazo-product
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: jazo-operator
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: jazo-chat
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: open-webui
+              app.kubernetes.io/component: open-webui
+      ports:
+        - port: 8090
+          protocol: TCP
+    - ports:
+        - port: 8080
+          protocol: TCP
+        - port: 8081
+          protocol: TCP

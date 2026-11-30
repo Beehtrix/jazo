@@ -1,0 +1,24 @@
+# LiteLLM serves /metrics only to callers holding a proxy key (ADR 0003).
+# Prometheus Operator reads the key from the ServiceMonitor's namespace, so
+# this ServiceMonitor lives next to the litellm-secrets Secret.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: litellm
+  namespace: jazo-gateway
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: litellm
+      app.kubernetes.io/instance: litellm
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      authorization:
+        type: Bearer
+        credentials:
+          name: litellm-secrets
+          key: LITELLM_MASTER_KEY
+# The llama.cpp ServiceMonitors are rendered by the jazo operator, one per
+# ModelDeployment.

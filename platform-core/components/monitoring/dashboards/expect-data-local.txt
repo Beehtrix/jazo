@@ -1,0 +1,28 @@
+Source des métriques GPU
+Utilisation par GPU
+Mémoire utilisée par GPU
+Utilisation par nœud
+GPU réservés par locataire face au total
+Coût GPU-heure face au prix de référence
+Coût par locataire sur la période
+Coût par modèle sur la période
+Coût horaire par locataire
+Projection mensuelle
+Jetons par seconde
+Latence p50 et p95
+Répliques prêtes
+Révision
+File d'attente du moteur
+Requêtes par clé (application)
+Requêtes par locataire
+Requêtes par jour
+Dix premiers consommateurs
+Journal d'audit
+Entrées par jour
+Appels en échec
+Versions des composants
+Composants non prêts
+Journal d'audit : Loki et collecteur prêts
+Journal d'audit : entrées reçues et exportées
+État des composants (Flux)
+Échéance des certificats

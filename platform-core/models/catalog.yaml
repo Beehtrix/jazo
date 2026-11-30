@@ -1,0 +1,133 @@
+apiVersion: jazo.ai/v1alpha1
+kind: ModelCatalog
+metadata:
+  name: jazo
+models:
+  - name: qwen2.5-0.5b-instruct
+    runtime: llamacpp
+    source:
+      url: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
+      sha256: 74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db
+    license: Apache-2.0
+    gated: false
+    minGpuMemoryGiB: 0
+    # Answer length the gateway sends when a caller sets none (a quarter of
+    # the 4 096-token context of llama-server); the caller's value wins.
+    defaultMaxTokens: 1024
+  # Embedding model of the chat RAG (J2d): multilingual (French included),
+  # 1 024 dimensions, CLS pooling read from the GGUF metadata. The URL pins a
+  # Hugging Face revision, not main.
+  - name: bge-m3
+    runtime: llamacpp
+    task: embed
+    source:
+      url: https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF/resolve/9eba04c5d75ba5a1595e45de734d36bef4e5cb98/bge-m3-q8_0.gguf
+      sha256: aa473d51f451a22f0fcf39ba3330c14bed38a385712b1113440f69df4047a173
+    license: MIT
+    gated: false
+    minGpuMemoryGiB: 0
+  # GPU entries (J2c), served by vLLM. The weights come from Hugging Face,
+  # pinned to a commit (source.revision, never main); AWQ 4 bits loads in
+  # vLLM v0.32.0 (quant_method awq, group_size 128, zero_point true).
+  - name: qwen2.5-7b-instruct-awq
+    runtime: vllm
+    source:
+      repo: Qwen/Qwen2.5-7B-Instruct-AWQ
+      revision: b25037543e9394b818fdfca67ab2a00ecc7dd641
+    quantization: awq
+    contextLength: 8192
+    license: Apache-2.0
+    gated: false
+    minGpuMemoryGiB: 10
+    cacheSizeGiB: 20
+    defaultMaxTokens: 2048
+  # Dépôt non officiel (communauté solidrust), pas celui de Mistral AI.
+  - name: mistral-7b-instruct-v0.3-awq
+    runtime: vllm
+    source:
+      repo: solidrust/Mistral-7B-Instruct-v0.3-AWQ
+      revision: 95b1295ddd1a8673117cdc7bd2a4da2a457bb3f7
+    quantization: awq
+    contextLength: 8192
+    license: Apache-2.0
+    gated: false
+    minGpuMemoryGiB: 10
+    cacheSizeGiB: 20
+    defaultMaxTokens: 2048
+  # defaultMaxTokens and defaultReasoningEffort of the GPU entries come from
+  # the lab measurements of 16 Nov 2026 (docs/lab.md, ADR 0013), except
+  # mistral-7b-instruct-v0.3-awq, not measured: the value of the other 7B
+  # entry. A default answer length does not shorten the prompts vLLM accepts.
+  # The reasoning effort is lowered for gpt-oss-20b alone: gpt-oss-120b (low)
+  # and qwen3.8-27b (none) then answered a logic question wrongly, and keep
+  # the default of their engine. The three reasoning entries share the
+  # longer answer (8192): the reasoning counts in it, and gpt-oss-20b needed
+  # 4 721 to 6 031 tokens once a caller raised its effort. An effort the
+  # engine refuses fails every call: gpt-oss accepts low, medium and high;
+  # qwen3.8-27b accepts none, low, medium and xhigh.
+  # Larger open-weight models (Apache-2.0, not gated), unquantised unless the
+  # publisher ships them quantised. reasoningParser is the vLLM parser that
+  # separates the reasoning from the answer; format: mistral is the Mistral AI
+  # weight and tokenizer format; maxNumSeqs bounds the sequences vLLM decodes
+  # in parallel (Qwen3.8 does not start with the vLLM default of 1 024: 325
+  # state blocks fit on an H100). minGpuMemoryGiB: gpt-oss-20b fits one L4
+  # (24 Go), the three others need one H100 (80 Go).
+  - name: gpt-oss-20b
+    runtime: vllm
+    source:
+      repo: openai/gpt-oss-20b
+      revision: 6cee5e81ee83917806bbde320786a8fb61efebee
+    reasoningParser: openai_gptoss
+    contextLength: 32768
+    license: Apache-2.0
+    gated: false
+    minGpuMemoryGiB: 16
+    cacheSizeGiB: 20
+    defaultMaxTokens: 8192
+    defaultReasoningEffort: low
+  - name: gpt-oss-120b
+    runtime: vllm
+    source:
+      repo: openai/gpt-oss-120b
+      revision: b5c939de8f754692c1647ca79fbf85e8c1e70f8a
+    reasoningParser: openai_gptoss
+    contextLength: 32768
+    license: Apache-2.0
+    gated: false
+    minGpuMemoryGiB: 68
+    cacheSizeGiB: 70
+    defaultMaxTokens: 8192
+  - name: qwen3.8-27b
+    runtime: vllm
+    source:
+      repo: Qwen/Qwen3.8-27B
+      revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0
+    reasoningParser: qwen3
+    maxNumSeqs: 64
+    contextLength: 32768
+    license: Apache-2.0
+    gated: false
+    minGpuMemoryGiB: 60
+    cacheSizeGiB: 60
+    defaultMaxTokens: 8192
+  - name: mistral-small-3.2-24b-instruct
+    runtime: vllm
+    source:
+      repo: mistralai/Mistral-Small-3.2-24B-Instruct-2506
+      revision: 95a6d26c4bfb886c58daf9d3f7332c857cb27b43
+    format: mistral
+    contextLength: 32768
+    license: Apache-2.0
+    gated: false
+    minGpuMemoryGiB: 55
+    cacheSizeGiB: 55
+    defaultMaxTokens: 4096
+  # Listed, not deployable: the licence must be accepted with a Hugging Face token.
+  - name: llama-3.1-8b-instruct
+    runtime: vllm
+    license: llama3.1
+    gated: true
+  - name: gemma-2-9b-it
+    runtime: vllm
+    license: gemma
+    gated: true

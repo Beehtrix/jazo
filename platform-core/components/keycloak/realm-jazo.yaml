@@ -1,0 +1,169 @@
+# Flux renders $${NAME} as ${NAME}: a placeholder that Keycloak resolves at
+# import time from spec.placeholders (never a Flux cluster variable).
+apiVersion: k8s.keycloak.org/v2beta1
+kind: KeycloakRealmImport
+metadata:
+  name: jazo
+  namespace: jazo-auth
+spec:
+  keycloakCRName: keycloak
+  placeholders:
+    GRAFANA_CLIENT_SECRET:
+      secret:
+        name: grafana-oidc-client
+        key: client-secret
+    OPENWEBUI_CLIENT_SECRET:
+      secret:
+        name: openwebui-oidc-client
+        key: client-secret
+    KEYCLOAK_ADMIN_PASSWORD:
+      secret:
+        name: keycloak-admin
+        key: password
+  realm:
+    realm: jazo
+    enabled: true
+    groups:
+      - name: platform-admins
+    users:
+      - username: admin
+        enabled: true
+        email: admin@jazo.local
+        emailVerified: true
+        firstName: Admin
+        lastName: JAZO
+        credentials:
+          - type: password
+            value: "$${KEYCLOAK_ADMIN_PASSWORD}"
+            temporary: false
+        groups:
+          - /platform-admins
+        # An imported user gets only the roles listed here, not the realm
+        # default roles: without offline_access (in default-roles-jazo)
+        # Keycloak refuses the offline_access scope of Open WebUI. The Job
+        # openwebui-oidc-client grants them on existing realms.
+        realmRoles:
+          - default-roles-jazo
+    clients:
+      - clientId: grafana
+        name: Grafana
+        enabled: true
+        protocol: openid-connect
+        publicClient: false
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        secret: "$${GRAFANA_CLIENT_SECRET}"
+        redirectUris:
+          - https://grafana.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}/login/generic_oauth
+        webOrigins:
+          - https://grafana.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}
+        # Keycloak 26 has no "openid" client scope (openid is a scope value
+        # requested by the client); "basic" carries the sub claim.
+        defaultClientScopes:
+          - basic
+          - profile
+          - email
+          - roles
+          - web-origins
+        protocolMappers:
+          - name: groups
+            protocol: openid-connect
+            protocolMapper: oidc-group-membership-mapper
+            consentRequired: false
+            config:
+              claim.name: groups
+              full.path: "false"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+      # Open WebUI (chat.<domain>). The import only runs on a new install: the
+      # Job openwebui-oidc-client (components/keycloak-clients) applies the same
+      # settings on an existing cluster; keep both in step.
+      - clientId: open-webui
+        name: Open WebUI
+        enabled: true
+        protocol: openid-connect
+        publicClient: false
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        secret: "$${OPENWEBUI_CLIENT_SECRET}"
+        redirectUris:
+          - https://chat.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}/oauth/oidc/callback
+        webOrigins:
+          - https://chat.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}
+        defaultClientScopes:
+          - basic
+          - profile
+          - email
+          - roles
+          - web-origins
+        # Refresh token kept by Open WebUI for the tools that use the user's
+        # OAuth token (MCP system_oauth).
+        optionalClientScopes:
+          - offline_access
+        # Short group names (platform-admins, not /platform-admins): Open WebUI
+        # synchronises its groups from this claim at each login.
+        protocolMappers:
+          - name: groups
+            protocol: openid-connect
+            protocolMapper: oidc-group-membership-mapper
+            consentRequired: false
+            config:
+              claim.name: groups
+              full.path: "false"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+      # Console (console.<domain>, jazo-api): public client, authorization code
+      # flow with PKCE S256 only. Its access tokens carry aud=jazo-api and the
+      # groups with their full path (/tenants/<t>/<t>.admins). The import only
+      # runs on a new install: the Job console-client (components/keycloak-clients)
+      # applies the same settings on an existing cluster; keep both in step.
+      - clientId: jazo-console
+        name: Console JAZO
+        enabled: true
+        protocol: openid-connect
+        publicClient: true
+        standardFlowEnabled: true
+        implicitFlowEnabled: false
+        directAccessGrantsEnabled: false
+        serviceAccountsEnabled: false
+        # D36 (J3c): the console signs in back to /auth/callback/ and logs out
+        # back to / exactly; its access tokens live 5 minutes and are renewed
+        # in memory by refresh token (attribute names of Keycloak 26.8.2,
+        # OIDCConfigAttributes).
+        redirectUris:
+          - ${JAZO_CONSOLE_ORIGIN}/auth/callback/
+        webOrigins:
+          - ${JAZO_CONSOLE_ORIGIN}
+        attributes:
+          pkce.code.challenge.method: S256
+          post.logout.redirect.uris: ${JAZO_CONSOLE_ORIGIN}/
+          access.token.lifespan: "300"
+        defaultClientScopes:
+          - basic
+          - profile
+          - email
+          - roles
+          - web-origins
+        optionalClientScopes: []
+        protocolMappers:
+          - name: audience-jazo-api
+            protocol: openid-connect
+            protocolMapper: oidc-audience-mapper
+            consentRequired: false
+            config:
+              included.custom.audience: jazo-api
+              id.token.claim: "false"
+              access.token.claim: "true"
+              introspection.token.claim: "true"
+          - name: groups
+            protocol: openid-connect
+            protocolMapper: oidc-group-membership-mapper
+            consentRequired: false
+            config:
+              claim.name: groups
+              full.path: "true"
+              id.token.claim: "false"
+              access.token.claim: "true"
+              userinfo.token.claim: "false"

@@ -1,0 +1,29 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: models
+  namespace: flux-system
+spec:
+  # The models are ModelDeployments, rendered by the operator.
+  dependsOn:
+    - name: product-operator
+  interval: 1m
+  path: ./models/cloud
+  prune: true
+  wait: true
+  timeout: 10m
+  # kstatus only reads the Reconciling and Stalled conditions, and Ready=True
+  # of a ModelDeployment only means rendered and registered: wait for a ready
+  # replica, as the static Deployment of J1 did. A failing download fails `jazo install` fast through
+  # its init container check.
+  healthCheckExprs:
+    - apiVersion: jazo.ai/v1alpha1
+      kind: ModelDeployment
+      current: has(status.phase) && status.phase == 'Running' && has(status.conditions) && status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars

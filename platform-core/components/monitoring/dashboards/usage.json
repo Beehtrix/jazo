@@ -1,0 +1,299 @@
+{
+  "uid": "jazo-usage",
+  "title": "Usage métier",
+  "description": "Requêtes par application (clé), par locataire et par jour, premiers consommateurs et quotas restants.",
+  "tags": [
+    "jazo"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "version": 1,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "bargauge",
+      "title": "Requêtes par clé (application)",
+      "description": "Requêtes reçues par la passerelle sur la période, par clé d'API (alias de la clé : une application).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (api_key_alias) (increase(litellm_proxy_total_requests_metric_total{namespace=\"jazo-gateway\"}[$__range])) > 0",
+          "legendFormat": "{{api_key_alias}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 2,
+      "type": "bargauge",
+      "title": "Requêtes par locataire",
+      "description": "Requêtes reçues par la passerelle sur la période, par locataire (équipe LiteLLM) ; « _platform » regroupe les appels sans équipe.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (tenant) (label_replace(label_replace(increase(litellm_proxy_total_requests_metric_total{namespace=\"jazo-gateway\"}[$__range]), \"tenant\", \"$1\", \"team\", \"(.+)\"), \"tenant\", \"_platform\", \"team\", \"|None\")) > 0",
+          "legendFormat": "{{tenant}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Requêtes par jour",
+      "description": "Requêtes reçues chaque jour par la passerelle, par locataire.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (tenant) (label_replace(label_replace(increase(litellm_proxy_total_requests_metric_total{namespace=\"jazo-gateway\"}[1d] offset -1d), \"tenant\", \"$1\", \"team\", \"(.+)\"), \"tenant\", \"_platform\", \"team\", \"|None\"))",
+          "legendFormat": "{{tenant}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "1d"
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Dix premiers consommateurs",
+      "description": "Les dix clés (applications) qui ont consommé le plus de jetons sur la période, avec leur locataire.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(10, sum by (api_key_alias, tenant) (label_replace(label_replace(increase(litellm_total_tokens_metric_total{namespace=\"jazo-gateway\"}[$__range]), \"tenant\", \"$1\", \"team\", \"(.+)\"), \"tenant\", \"_platform\", \"team\", \"|None\")) > 0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "api_key_alias": 0,
+              "tenant": 1,
+              "Value": 2
+            },
+            "renameByName": {
+              "api_key_alias": "Clé (application)",
+              "tenant": "Locataire",
+              "Value": "Jetons"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Jetons",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "bargauge",
+      "title": "Quota restant par locataire",
+      "description": "Jetons restants ce mois-ci pour chaque locataire qui a un quota (jazo_tenant_token_quota moins jazo_tenant_tokens_used). À 80 % de consommation, l'alerte JazoTenantQuotaNearLimit se déclenche ; à 100 %, la passerelle bloque les clés du locataire.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min(max by (tenant) (jazo_tenant_token_quota > 0) - max by (tenant) (jazo_tenant_tokens_used), 0)",
+          "legendFormat": "{{tenant}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "aucun locataire avec quota",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      }
+    }
+  ]
+}

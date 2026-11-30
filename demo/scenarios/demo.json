@@ -1,0 +1,29 @@
+{
+  "phases": [
+    {
+      "name": "calme",
+      "duration_s": 300,
+      "streams": [
+        {"key_file": "equipe-a.key", "model": "chat-default", "rps": 0.03, "max_tokens": 48, "end_user": "alice.martin@example.org"},
+        {"key_file": "equipe-b.key", "model": "chat-default", "rps": 0.03, "max_tokens": 48, "end_user": "bruno.petit@example.org"}
+      ]
+    },
+    {
+      "name": "pointe-equipe-a",
+      "duration_s": 300,
+      "streams": [
+        {"key_file": "equipe-a.key", "model": "chat-default", "rps": 0.06, "max_tokens": 48, "end_user": "alice.martin@example.org"},
+        {"key_file": "equipe-a.key", "model": "chat-default", "rps": 0.03, "max_tokens": 48, "end_user": "camille.roux@example.org"},
+        {"key_file": "equipe-b.key", "model": "chat-default", "rps": 0.03, "max_tokens": 48, "end_user": "bruno.petit@example.org"}
+      ]
+    },
+    {
+      "name": "reprise",
+      "duration_s": 300,
+      "streams": [
+        {"key_file": "equipe-a.key", "model": "chat-default", "rps": 0.01, "max_tokens": 48, "end_user": "alice.martin@example.org"},
+        {"key_file": "equipe-b.key", "model": "chat-default", "rps": 0.03, "max_tokens": 48, "end_user": "bruno.petit@example.org"}
+      ]
+    }
+  ]
+}

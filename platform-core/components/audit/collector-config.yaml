@@ -1,0 +1,110 @@
+# Configuration of the audit collector (J3a): LiteLLM posts its
+# StandardLoggingPayload as NDJSON (generic_api callback) to /audit; the
+# collector keeps a closed list of fields (audit.Fields, internal/audit) and
+# writes them to Loki. Prompts, responses, error texts, call parameters,
+# headers and caller addresses never leave the collector: the body is rebuilt
+# from the allow-listed paths only, never trimmed from the original.
+# Flux turns the escaped $$ of the token reference into $ for the collector.
+# Proven by test/audit (pinned image) and test/policy/audit_test.go.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: jazo-audit-collector-config
+  namespace: jazo-monitoring
+data:
+  relay: |
+    receivers:
+      webhook_event:
+        endpoint: 0.0.0.0:8088
+        path: /audit
+        split_logs_at_newline: true
+        # The receiver exports to Loki before it answers: with the default
+        # 500 ms write timeout a slow export closed the connection after the
+        # entries were written, and LiteLLM retried them (duplicates, seen
+        # on the e2e cluster). One LiteLLM batch holds up to 512 entries, far
+        # above the default 100 KiB body limit (a refused batch is lost).
+        read_timeout: 10s
+        write_timeout: 10s
+        max_request_body_size: 16777216
+        # 401 without this header or with another value; the collector
+        # refuses to start when JAZO_AUDIT_TOKEN is empty.
+        required_header:
+          key: X-Jazo-Audit-Token
+          value: $${env:JAZO_AUDIT_TOKEN}
+    processors:
+      transform/audit:
+        error_mode: ignore
+        log_statements:
+          - context: resource
+            statements:
+              # Query parameters of the request become resource attributes.
+              - delete_matching_keys(resource.attributes, ".*")
+              - set(resource.attributes["service.name"], "jazo-audit")
+          - context: scope
+            statements:
+              - delete_matching_keys(scope.attributes, ".*")
+          - context: log
+            statements:
+              - delete_matching_keys(log.attributes, ".*")
+              - set(log.cache["in"], ParseJSON(log.body)) where IsString(log.body)
+              # A fresh table: nothing of the original body is kept.
+              - set(log.body, {})
+              - set(log.body["id"], String(log.cache["in"]["id"])) where log.cache["in"]["id"] != nil
+              - set(log.body["tenant"], String(log.cache["in"]["metadata"]["user_api_key_team_id"])) where IsMap(log.cache["in"]["metadata"]) and log.cache["in"]["metadata"]["user_api_key_team_id"] != nil and log.cache["in"]["metadata"]["user_api_key_team_id"] != ""
+              - set(log.body["tenant"], "_platform") where log.body["id"] != nil and log.body["tenant"] == nil
+              - set(log.body["key"], String(log.cache["in"]["metadata"]["user_api_key_alias"])) where IsMap(log.cache["in"]["metadata"]) and log.cache["in"]["metadata"]["user_api_key_alias"] != nil
+              - set(log.body["model"], String(log.cache["in"]["model_group"])) where log.cache["in"]["model_group"] != nil
+              - set(log.body["served_model"], String(log.cache["in"]["model"])) where log.cache["in"]["model"] != nil
+              - set(log.body["backend"], URL(log.cache["in"]["api_base"])["url.domain"]) where IsString(log.cache["in"]["api_base"]) and log.cache["in"]["api_base"] != ""
+              - set(log.body["call_type"], String(log.cache["in"]["call_type"])) where log.cache["in"]["call_type"] != nil
+              - set(log.body["prompt_tokens"], Int(log.cache["in"]["prompt_tokens"])) where log.cache["in"]["prompt_tokens"] != nil
+              - set(log.body["completion_tokens"], Int(log.cache["in"]["completion_tokens"])) where log.cache["in"]["completion_tokens"] != nil
+              - set(log.body["latency_ms"], Int(log.cache["in"]["response_time"] * 1000.0 + 0.5)) where IsDouble(log.cache["in"]["response_time"])
+              - set(log.body["status"], String(log.cache["in"]["status"])) where log.cache["in"]["status"] != nil
+              - set(log.body["error_code"], String(log.cache["in"]["error_information"]["error_code"])) where IsMap(log.cache["in"]["error_information"]) and log.cache["in"]["error_information"]["error_code"] != nil
+              - set(log.body["error_class"], String(log.cache["in"]["error_information"]["error_class"])) where IsMap(log.cache["in"]["error_information"]) and log.cache["in"]["error_information"]["error_class"] != nil
+              - set(log.body["end_user"], String(log.cache["in"]["end_user"])) where log.cache["in"]["end_user"] != nil and log.cache["in"]["end_user"] != ""
+              # endTime is in float seconds: the record time, to the microsecond.
+              - set(log.time_unix_nano, Int(log.cache["in"]["endTime"] * 1000000.0 + 0.5) * 1000) where IsDouble(log.cache["in"]["endTime"])
+              - set(log.body["time"], FormatTime(log.time, "%Y-%m-%dT%H:%M:%S.%fZ")) where IsDouble(log.cache["in"]["endTime"])
+              # Future resource attributes (Loki labels), set by groupbyattrs.
+              - set(log.attributes["tenant"], log.body["tenant"])
+              - set(log.attributes["status"], log.body["status"])
+      # A record whose body was not rebuilt, or without id (a line that is not
+      # a JSON object), is dropped.
+      filter/audit:
+        error_mode: ignore
+        log_conditions:
+          - not IsMap(log.body) or log.body["id"] == nil or log.body["status"] == nil
+      groupbyattrs/audit:
+        keys: [tenant, status]
+      transform/serialize:
+        error_mode: ignore
+        log_statements:
+          - set(log.body, String(log.body)) where IsMap(log.body)
+    exporters:
+      otlp_http:
+        endpoint: http://jazo-audit-loki.jazo-monitoring.svc:3100/otlp
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+    service:
+      extensions: [health_check]
+      # Internal telemetry (records received, refused, exported), served on
+      # the pod address, port 8888, to the ServiceMonitor jazo-audit-collector
+      # (components/monitoring/configs/monitors.yaml); MY_POD_IP is set by
+      # the chart.
+      telemetry:
+        metrics:
+          level: normal
+          readers:
+            - pull:
+                exporter:
+                  prometheus:
+                    host: $${env:MY_POD_IP}
+                    port: 8888
+      pipelines:
+        logs:
+          receivers: [webhook_event]
+          processors: [transform/audit, filter/audit, groupbyattrs/audit, transform/serialize]
+          exporters: [otlp_http]

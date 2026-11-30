@@ -1,0 +1,74 @@
+# DCGM exporter (cloud profile): GPU metrics (DCGM_FI_DEV_*) of the GPU nodes,
+# scraped by the Prometheus of kube-prometheus-stack through the chart's
+# ServiceMonitor. Without a GPU node the DaemonSet has no pod. The local
+# profile runs components/fake-dcgm instead, with the same metric names.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: dcgm-exporter
+  namespace: jazo-monitoring
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: dcgm-exporter
+      version: 4.9.0
+      sourceRef:
+        kind: HelmRepository
+        name: dcgm-exporter
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    # GPU nodes carry the label set by GPU Feature Discovery (same selector as
+    # the vLLM pods of the jazo operator).
+    nodeSelector:
+      nvidia.com/gpu.present: "true"
+    # Kapsule puts no taint on its GPU nodes (verified on the lab, 11 November
+    # 2026): the standard GPU toleration is kept for clusters that do. Replaces
+    # the chart's control-plane toleration, which no GPU node needs.
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+    # The NVIDIA libraries (libnvidia-ml) are injected by the nvidia
+    # RuntimeClass; it is not the containerd default on Kapsule, and without it
+    # the exporter fails with ERROR_LIBRARY_NOT_FOUND.
+    runtimeClassName: nvidia
+    serviceMonitor:
+      enabled: true
+    # The chart's default 4.9.0 metric list (files/default-counters.csv) minus
+    # the five DCGM_FI_PROF_* profiling fields. Kapsule runs its own
+    # dcgm-exporter, and two DCGM instances cannot both watch the profiling
+    # fields (« The third-party Profiling module returned an unrecoverable
+    # error »). The chart mounts this list where its default config reads it
+    # (customMetrics, complete and not additive). To follow a chart upgrade,
+    # compare with the new default list. customMetrics is deprecated in chart
+    # 4.9.0 in favour of config.metrics[].fields; kept because that list replaces
+    # the whole config.metrics entry (every, enrichment) and so must repeat it.
+    customMetrics: |
+      DCGM_FI_DEV_SM_CLOCK_HERTZ, gauge, SM clock frequency in hertz.
+      DCGM_FI_DEV_MEMORY_CLOCK_HERTZ, gauge, Memory clock frequency in hertz.
+      DCGM_FI_DEV_MEMORY_TEMP_CELSIUS, gauge, Memory temperature (in C).
+      DCGM_FI_DEV_GPU_TEMP_CELSIUS, gauge, GPU temperature (in C).
+      DCGM_FI_DEV_BOARD_POWER_WATTS, gauge, Power draw (in W).
+      DCGM_FI_DEV_GPU_ENERGY_JOULES_TOTAL, counter, GPU energy consumed since the driver was reloaded in joules.
+      DCGM_FI_DEV_PCIE_REPLAY_TOTAL, counter, Total number of PCIe retries.
+      DCGM_FI_DEV_GPU_UTIL_RATIO, gauge, GPU utilization as a ratio.
+      DCGM_FI_DEV_MEMORY_UTIL_RATIO, gauge, Memory utilization as a ratio.
+      DCGM_FI_DEV_ENC_UTIL_RATIO, gauge, Encoder utilization as a ratio.
+      DCGM_FI_DEV_DEC_UTIL_RATIO, gauge, Decoder utilization as a ratio.
+      DCGM_FI_DEV_XID_ERROR, gauge, Value of the last XID error encountered.
+      DCGM_FI_DEV_FB_CAPACITY_BYTES, gauge, Total framebuffer capacity in bytes.
+      DCGM_FI_DEV_FB_FREE_BYTES, gauge, Free framebuffer memory in bytes.
+      DCGM_FI_DEV_FB_USED_BYTES, gauge, Used framebuffer memory in bytes.
+      DCGM_FI_DEV_FB_RESERVED_BYTES, gauge, Reserved framebuffer memory in bytes.
+      DCGM_FI_DEV_NVLINK_THROUGHPUT_BYTES_PER_SECOND, gauge, Total NVLink throughput across all lanes in bytes per second.
+      DCGM_FI_DEV_VGPU_LICENSE_STATUS, gauge, vGPU License status
+      DCGM_FI_DEV_ROW_REMAP_UNCORRECTABLE_TOTAL, counter, Number of remapped rows for uncorrectable errors
+      DCGM_FI_DEV_ROW_REMAP_CORRECTABLE_TOTAL, counter, Number of remapped rows for correctable errors
+      DCGM_FI_DEV_ROW_REMAP_FAILED, gauge, Whether remapping of rows has failed
+      DCGM_FI_SYSTEM_DRIVER_VERSION, label, Driver Version

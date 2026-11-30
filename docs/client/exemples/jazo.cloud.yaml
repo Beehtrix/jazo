@@ -1,0 +1,69 @@
+# JAZO — configuration d'une installation « cloud » (Scaleway Kapsule).
+#
+# Copiez ce fichier sous le nom jazo.yaml, remplacez chaque valeur d'exemple,
+# puis lancez :   jazo preflight --config jazo.yaml
+#
+# Aucun secret n'est écrit ici : seulement le nom d'une variable
+# d'environnement et des chemins de fichier. Une clé inconnue ou mal
+# orthographiée est refusée au chargement.
+
+name: jazo                      # nom de l'installation ; état local dans ~/.jazo/clusters/jazo
+profile: cloud
+
+# Domaine réservé à la plateforme, dans une zone DNS gérée chez Scaleway.
+# Les noms api, auth, chat, console et grafana de ce domaine doivent pointer
+# sur loadBalancerIP avant l'installation (un enregistrement générique
+# *.ia.exemple.fr suffit).
+domain: ia.exemple.fr
+
+allowInternet: true             # le mode hors ligne n'existe pas dans cette version
+
+# Fichier kubeconfig du cluster, avec les droits d'administrateur du cluster.
+# Il n'est pas recopié : gardez-le à cet endroit après l'installation.
+kubeconfig: ~/.kube/jazo-kapsule.yaml
+
+# Registre de conteneurs où jazo pousse l'opérateur, l'API d'administration
+# et les manifestes de la plateforme, et d'où le cluster les tire.
+registry:
+  host: rg.fr-par.scw.cloud
+  namespace: mon-espace-de-noms
+  auth:                         # poussée, depuis ce poste
+    user: nologin
+    passwordEnv: SCW_SECRET_KEY # variable à exporter avant jazo preflight, install et upgrade
+  pullAuth:                     # tirage, depuis le cluster : clé en lecture seule
+    user: nologin
+    credentialsFile: ~/.jazo/secrets/registre-lecture
+
+# Adresse IP flexible réservée pour le load balancer de la plateforme
+# (203.0.113.10 est une adresse d'exemple) et sa zone.
+loadBalancerIP: 203.0.113.10
+loadBalancerZone: fr-par-2
+
+# Adresses autorisées à joindre la plateforme (0.0.0.0/0 : tout Internet).
+# Avec tls.mode dns01, vous pouvez les restreindre à vos réseaux.
+loadBalancerSourceRanges:
+  - 0.0.0.0/0
+
+# Certificats Let's Encrypt. dns01 et staging sont les réglages les plus
+# éprouvés. prod et http01 n'ont été joués qu'une fois sur une installation
+# réelle ; en http01, la première installation peut échouer
+# (voir NOTES-DE-VERSION.md).
+tls:
+  mode: dns01                   # dns01 : un certificat pour *.ia.exemple.fr, validé par la zone DNS
+  issuer: staging               # staging : certificats de recette ; prod : certificats reconnus
+  acmeEmail: exploitation@exemple.fr
+
+# Clé d'API limitée à DomainsDNSFullAccess, pour tls.mode dns01.
+dns:
+  credentialsFile: ~/.jazo/secrets/dns
+
+audit:
+  retentionDays: 365            # journal d'audit, de 1 à 3650 jours
+  spendLogRetentionDays: 35     # journaux de dépenses de la passerelle
+
+# Modèle de coût des vues « Coûts » : valeurs d'exemple, à remplacer par les
+# vôtres. Sans cette section, les coûts affichés valent 0.
+cost:
+  currency: EUR
+  gpuHour: 0.79                 # prix d'un GPU pendant une heure
+  apiReferencePerMillionTokens: 0.75   # prix d'un million de jetons de l'API à laquelle vous vous comparez

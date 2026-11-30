@@ -1,0 +1,28 @@
+# Only the Envoy pods of the Gateway jazo-gateway/jazo reach the API: a pod of
+# a tenant namespace, or of another platform component, does not. Envoy
+# Gateway runs the data plane in its own namespace; its pods carry the owning
+# Gateway in their labels. Kubelet probes come from the node and are not
+# filtered.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: jazo-api
+  namespace: jazo-console
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: jazo-api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: jazo
+              gateway.envoyproxy.io/owning-gateway-namespace: jazo-gateway
+      ports:
+        - port: 8080
+          protocol: TCP

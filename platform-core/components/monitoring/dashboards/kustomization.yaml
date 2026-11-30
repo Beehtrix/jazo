@@ -1,0 +1,38 @@
+# The six Grafana views of JAZO (spec §5.7), one ConfigMap per view, loaded
+# by the dashboard sidecar of Grafana (label grafana_dashboard) into the
+# folder JAZO (annotation grafana_folder, sidecar.dashboards.folderAnnotation
+# of kube-prometheus-stack.yaml). Names without a hash suffix: the console
+# (J3c) and the e2e find them by name, and a change replaces the ConfigMap
+# in place. Flux substitution is disabled on them: the queries use Grafana
+# variables ($modele, $locataire, $__range), never cluster variables.
+# Datasources by uid only: prometheus and jazo-loki (test/policy).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: jazo-monitoring
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: jazo
+  annotations:
+    grafana_folder: JAZO
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+configMapGenerator:
+  - name: jazo-dashboard-gpu-capacity
+    files:
+      - gpu-capacity.json
+  - name: jazo-dashboard-costs
+    files:
+      - costs.json
+  - name: jazo-dashboard-models
+    files:
+      - models.json
+  - name: jazo-dashboard-usage
+    files:
+      - usage.json
+  - name: jazo-dashboard-compliance-audit
+    files:
+      - compliance-audit.json
+  - name: jazo-dashboard-platform-health
+    files:
+      - platform-health.json

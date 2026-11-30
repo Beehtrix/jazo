@@ -1,0 +1,8 @@
+# Generated files: kubeconfig, jazo.yaml, OpenTofu working directories and
+# any state copy. Credentials and the state passphrase live in ~/.jazo/lab/.
+out/
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform-validate/
+*.tfplan

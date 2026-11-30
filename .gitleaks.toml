@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 JAZO
+# Configuration de gitleaks (ADR 0015) : règles par défaut, plus les fausses
+# clés des tests et des jeux de données, relues le 30 novembre 2026.
+title = "JAZO"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fausses clés des tests, fixtures et démos"
+paths = [
+  '''_test\.go$''',
+  '''^test/audit/testdata/''',
+  '''^demo/test_traffic\.py$''',
+]

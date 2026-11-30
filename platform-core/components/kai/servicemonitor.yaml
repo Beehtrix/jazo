@@ -1,0 +1,43 @@
+# Metrics of KAI Scheduler (cloud profile only), read by the view « Capacité
+# GPU »: preemption attempts of the scheduler (kai_total_preemption_attempts)
+# and GPUs allocated per queue by the queue controller
+# (kai_queue_allocated_gpus, kai_queue_deserved_gpus). The KAI operator
+# renders both Services in kai-scheduler (source v0.18.7: Service
+# <schedulerName>-<shard> labelled app, port http-metrics; Service
+# queue-controller, port metrics); the chart value prometheus.enabled would
+# also turn on the time-aware fairness of KAI, so the monitors are written
+# here. They live in jazo-monitoring, which exists before the release creates
+# kai-scheduler.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kai-scheduler
+  namespace: jazo-monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - kai-scheduler
+  selector:
+    matchLabels:
+      app: kai-scheduler-default
+  endpoints:
+    - port: http-metrics
+      path: /metrics
+      interval: 60s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kai-queue-controller
+  namespace: jazo-monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - kai-scheduler
+  selector:
+    matchLabels:
+      app: queue-controller
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 60s

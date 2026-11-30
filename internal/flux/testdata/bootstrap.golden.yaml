@@ -1,0 +1,34 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: jazo-platform-core
+  namespace: flux-system
+  annotations:
+    reconcile.fluxcd.io/requestedAt: "2026-11-08T10:00:00.123456789Z"
+spec:
+  interval: 1m
+  url: oci://k3d-jazo-registry:5000/jazo/platform-core
+  ref:
+    tag: "dev"
+  insecure: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: jazo-root
+  namespace: flux-system
+spec:
+  interval: 1m
+  timeout: 10m
+  prune: true
+  wait: false
+  path: ./clusters/local
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  # The profile's Kustomizations may name cluster variables in their own spec
+  # (the cloud infra-configs path carries ${JAZO_TLS_MODE}).
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars

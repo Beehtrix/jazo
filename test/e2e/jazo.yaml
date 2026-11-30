@@ -1,0 +1,13 @@
+name: jazo-e2e
+profile: local
+allowInternet: true
+registry:
+  name: jazo-e2e-registry
+  port: 5112
+# Modèle de coût (ADR 0010) : valeurs de démonstration ; l'étape d'audit
+# vérifie jazo:cost:gpu_hour = 0.79 (prix de référence : Mistral Large 3,
+# 0,50 $ / 1,50 $ par million de jetons, mélange 3:1, dollar au pair).
+cost:
+  currency: EUR
+  gpuHour: 0.79
+  apiReferencePerMillionTokens: 0.75

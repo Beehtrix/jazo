@@ -1,0 +1,129 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jazo-operator
+  namespace: jazo-product
+  labels:
+    app.kubernetes.io/name: jazo-operator
+spec:
+  # No leader election: a single replica, replaced (not overlapped) on update.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: jazo-operator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: jazo-operator
+      annotations:
+        # The operator reads JAZO_ALLOW_INTERNET at start (envFrom): a change
+        # of the cluster variable changes the pod template and rolls it.
+        jazo.ai/allow-internet: "internet=${JAZO_ALLOW_INTERNET}"
+    spec:
+      serviceAccountName: jazo-operator
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: operator
+          # Pushed by `jazo install` (step 5), substituted by Flux from
+          # jazo-cluster-vars.
+          image: ${JAZO_OPERATOR_IMAGE}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --litellm-url=http://litellm.jazo-gateway.svc:4000
+            - --litellm-key-file=/var/run/secrets/jazo/litellm/LITELLM_MASTER_KEY
+            - --keycloak-url=http://keycloak-service.jazo-auth.svc:8080
+            - --keycloak-admin-file=/var/run/secrets/jazo/keycloak
+            - --prometheus-url=http://kube-prometheus-stack-prometheus.jazo-monitoring.svc:9090
+            - --default-runtime=llamacpp
+            - --catalog-file=/etc/jazo/catalog.yaml
+            # Images of the model workloads (platform-core/VERSIONS.md).
+            - --llamacpp-image=ghcr.io/ggml-org/llama.cpp:server-b12182
+            - --curl-image=curlimages/curl:8.23.0
+            - --vllm-image=vllm/vllm-openai:v0.32.0
+            # Read-only MCP server jazo-platform (ADR 0008): dedicated port,
+            # bearer token of the Secret jazo-platform-mcp (jazo install).
+            - --mcp-bind-address=:8090
+            - --mcp-token-file=/var/run/secrets/jazo/mcp/token
+            # ServiceAccount of jazo-api (product/api): each tenant namespace
+            # gets the Role jazo-api-keys (get on Secrets) for it, to read the
+            # value of a key the API has just created.
+            - --api-service-account=jazo-console/jazo-api
+          # The cluster variables (JAZO_ALLOW_INTERNET...) reach the operator
+          # as JAZO_* environment variables (copy of jazo-cluster-vars made
+          # by `jazo install` in this namespace).
+          envFrom:
+            - configMapRef:
+                name: jazo-cluster-vars
+          ports:
+            - name: metrics
+              containerPort: 8080
+              protocol: TCP
+            - name: probes
+              containerPort: 8081
+              protocol: TCP
+            # Reached by Open WebUI only (NetworkPolicy jazo-platform-mcp).
+            - name: mcp
+              containerPort: 8090
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: probes
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: probes
+            periodSeconds: 10
+          terminationMessagePolicy: FallbackToLogsOnError
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: litellm
+              mountPath: /var/run/secrets/jazo/litellm
+              readOnly: true
+            - name: keycloak
+              mountPath: /var/run/secrets/jazo/keycloak
+              readOnly: true
+            - name: catalog
+              mountPath: /etc/jazo
+              readOnly: true
+            - name: mcp
+              mountPath: /var/run/secrets/jazo/mcp
+              readOnly: true
+      volumes:
+        - name: litellm
+          secret:
+            secretName: litellm-secrets
+        - name: keycloak
+          secret:
+            secretName: keycloak-admin
+        - name: catalog
+          configMap:
+            name: jazo-catalog
+        # Optional: without it (cluster not upgraded yet) the operator runs
+        # without its MCP server.
+        - name: mcp
+          secret:
+            secretName: jazo-platform-mcp
+            optional: true

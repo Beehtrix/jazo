@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* System font stack only: no remote or embedded font (ADR 0012). */
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+}

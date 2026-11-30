@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help
+    url: https://github.com/jazo-ai/jazo/discussions/categories/q-a
+    about: Ask how to install, configure or use JAZO.
+  - name: Commercial support
+    url: https://github.com/jazo-ai/jazo/discussions/categories/commercial-support
+    about: Support subscriptions, installation, training, commercial licences.
+  - name: Security vulnerability
+    url: https://github.com/jazo-ai/jazo/security/advisories/new
+    about: Report it privately, never in a public issue.

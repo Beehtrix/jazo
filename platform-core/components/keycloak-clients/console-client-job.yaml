@@ -1,0 +1,236 @@
+# Creates or updates the Keycloak client jazo-console of the realm jazo: the
+# public client (no secret) of the console behind console.<domain>, whose
+# access tokens jazo-api verifies. The realm import
+# (components/keycloak/realm-jazo.yaml) only runs on a new install: on a
+# cluster whose realm already exists this Job adds the client; on every run it
+# reapplies the settings of the realm import (client, PKCE, exact redirect and
+# post-logout URIs, access token lifespan, mappers, default and optional client
+# scopes). It is idempotent and prints no secret: the
+# admin password reaches kcadm.sh through KC_CLI_PASSWORD, not on a command
+# line, and the client has no secret.
+#
+# Access tokens of this client carry aud=jazo-api (audience mapper) and the
+# claim groups with full paths (/tenants/<t>/<t>.admins): the API derives the
+# role of the user from them.
+#
+# Self-healing: the Job deletes itself 5 min after it ends and Flux
+# (Kustomization keycloak-clients, interval 5m) recreates it, so a client
+# deleted by hand is repaired without a new revision. keycloak-clients is a
+# Flux Kustomization that nothing depends on: a failing run never blocks
+# platform-apps, the operator or the models.
+#
+# Flux substitutes ${NAME} in this manifest: the script only uses $NAME (no
+# braces), which Flux leaves to the shell. A Job's pod template is immutable:
+# kustomize.toolkit.fluxcd.io/force recreates the Job when it changes.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: console-client
+  namespace: jazo-auth
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kcadm
+          image: quay.io/keycloak/keycloak:26.8.2
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -eu
+              REALM=jazo
+              CFG=/tmp/kcadm.config
+              kc() { /opt/keycloak/bin/kcadm.sh "$@" --config "$CFG"; }
+
+              # keycloak-clients runs after platform-apps (Keycloak Ready,
+              # realm imported): a short wait covers a restarting Keycloak.
+              # The admin password comes from KC_CLI_PASSWORD.
+              n=0
+              until kc config credentials --server http://keycloak-service.jazo-auth.svc:8080 \
+                  --realm master --user "$ADMIN_USER" </dev/null >/dev/null 2>&1 \
+                  && kc get "realms/$REALM" --fields realm >/dev/null 2>&1; do
+                n=$((n + 1))
+                if [ "$n" -ge 24 ]; then
+                  echo "Keycloak ou le realm $REALM est injoignable après 4 min" >&2
+                  exit 1
+                fi
+                sleep 10
+              done
+
+              # Same settings as the client jazo-console of realm-jazo.yaml.
+              # The web origin is the post-logout URI without its final
+              # slash: an environment value made of the origin variable alone
+              # would not stay a string when substituted empty.
+              WEB_ORIGIN=$(printf '%s' "$POST_LOGOUT_URI" | sed 's#/$##')
+              DEFAULT_SCOPES="basic profile email roles web-origins"
+              OPTIONAL_SCOPES=""
+              client_json() {
+                cat <<EOF
+              {
+                "clientId": "jazo-console",
+                "name": "Console JAZO",
+                "enabled": true,
+                "protocol": "openid-connect",
+                "publicClient": true,
+                "standardFlowEnabled": true,
+                "implicitFlowEnabled": false,
+                "directAccessGrantsEnabled": false,
+                "serviceAccountsEnabled": false,
+                "redirectUris": ["$REDIRECT_URI"],
+                "webOrigins": ["$WEB_ORIGIN"],
+                "attributes": {
+                  "pkce.code.challenge.method": "S256",
+                  "post.logout.redirect.uris": "$POST_LOGOUT_URI",
+                  "access.token.lifespan": "300"
+                }
+              }
+              EOF
+              }
+              audience_mapper_json() {
+                cat <<'EOF'
+              {
+                "name": "audience-jazo-api",
+                "protocol": "openid-connect",
+                "protocolMapper": "oidc-audience-mapper",
+                "consentRequired": false,
+                "config": {
+                  "included.custom.audience": "jazo-api",
+                  "id.token.claim": "false",
+                  "access.token.claim": "true",
+                  "introspection.token.claim": "true"
+                }
+              }
+              EOF
+              }
+              groups_mapper_json() {
+                cat <<'EOF'
+              {
+                "name": "groups",
+                "protocol": "openid-connect",
+                "protocolMapper": "oidc-group-membership-mapper",
+                "consentRequired": false,
+                "config": {
+                  "claim.name": "groups",
+                  "full.path": "true",
+                  "id.token.claim": "false",
+                  "access.token.claim": "true",
+                  "userinfo.token.claim": "false"
+                }
+              }
+              EOF
+              }
+
+              ID=$(kc get clients -r "$REALM" -q clientId=jazo-console --fields id --format csv --noquotes)
+              if [ -z "$ID" ]; then
+                ID=$(client_json | kc create clients -r "$REALM" -f - -i)
+                echo "client jazo-console créé"
+              else
+                client_json | kc update "clients/$ID" -r "$REALM" -f - --merge
+                echo "client jazo-console mis à jour"
+              fi
+
+              # Protocol mappers, created or updated by name.
+              MAPPERS=$(kc get "clients/$ID/protocol-mappers/models" -r "$REALM" --fields id,name --format csv --noquotes)
+              ensure_mapper() {
+                name=$1
+                mid=$(printf '%s\n' "$MAPPERS" | grep ",$name\$" | cut -d, -f1 || true)
+                if [ -z "$mid" ]; then
+                  "$2" | kc create "clients/$ID/protocol-mappers/models" -r "$REALM" -f -
+                  echo "mapper $name créé"
+                else
+                  "$2" | kc update "clients/$ID/protocol-mappers/models/$mid" -r "$REALM" -f - --merge
+                  echo "mapper $name mis à jour"
+                fi
+              }
+              ensure_mapper audience-jazo-api audience_mapper_json
+              ensure_mapper groups groups_mapper_json
+
+              # Client scopes: exactly DEFAULT_SCOPES as default and
+              # OPTIONAL_SCOPES as optional (a client created here otherwise
+              # gets the realm defaults: acr, address, phone...).
+              SCOPES=$(kc get client-scopes -r "$REALM" --fields id,name --format csv --noquotes)
+              scope_id() { printf '%s\n' "$SCOPES" | grep ",$1\$" | cut -d, -f1; }
+              linked() { kc get "clients/$ID/$1-client-scopes" -r "$REALM" --fields name --format csv --noquotes; }
+              sync_scopes() {
+                kind=$1
+                want=$2
+                current=$(linked "$kind")
+                for s in $current; do
+                  case " $want " in
+                    *" $s "*) ;;
+                    *)
+                      kc delete "clients/$ID/$kind-client-scopes/$(scope_id "$s")" -r "$REALM"
+                      echo "scope $s retiré ($kind)"
+                      ;;
+                  esac
+                done
+                for s in $want; do
+                  if ! printf '%s\n' "$current" | grep -qx "$s"; then
+                    sid=$(scope_id "$s")
+                    if [ -z "$sid" ]; then
+                      echo "scope $s introuvable dans le realm $REALM" >&2
+                      exit 1
+                    fi
+                    kc update "clients/$ID/$kind-client-scopes/$sid" -r "$REALM"
+                    echo "scope $s ajouté ($kind)"
+                  fi
+                done
+              }
+              # Removals before additions: a scope moves from default to
+              # optional (or back) in one run.
+              sync_scopes default "$DEFAULT_SCOPES"
+              sync_scopes optional "$OPTIONAL_SCOPES"
+
+              echo "client jazo-console prêt"
+          env:
+            - name: ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin
+                  key: username
+            # Read by kcadm.sh config credentials (no --password argument).
+            - name: KC_CLI_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin
+                  key: password
+            # D36 (J3c): exact URIs, no wildcard, on the origin as a browser
+            # serialises it (JAZO_CONSOLE_ORIGIN: no :443 in cloud); the web
+            # origin is derived from POST_LOGOUT_URI by the script.
+            - name: REDIRECT_URI
+              value: ${JAZO_CONSOLE_ORIGIN}/auth/callback/
+            - name: POST_LOGOUT_URI
+              value: ${JAZO_CONSOLE_ORIGIN}/
+            # kcadm.sh is a Java client (JVM options from KC_OPTS): keep its
+            # heap small.
+            - name: KC_OPTS
+              value: -XX:MaxRAMPercentage=50
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

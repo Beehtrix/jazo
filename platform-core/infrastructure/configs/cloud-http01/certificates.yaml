@@ -1,0 +1,87 @@
+# One certificate per host (five per cluster: api, auth, grafana, chat, console; keep
+# the count low, Let's Encrypt rate limits). The issuer is chosen by JAZO_TLS_ISSUER (letsencrypt-staging or
+# letsencrypt-prod). The Secrets live in the Gateway namespace.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: jazo-api
+  namespace: jazo-gateway
+spec:
+  secretName: jazo-api-tls
+  dnsNames:
+    - api.${JAZO_DOMAIN}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: ${JAZO_TLS_ISSUER}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: jazo-auth
+  namespace: jazo-gateway
+spec:
+  secretName: jazo-auth-tls
+  dnsNames:
+    - auth.${JAZO_DOMAIN}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: ${JAZO_TLS_ISSUER}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: jazo-grafana
+  namespace: jazo-gateway
+spec:
+  secretName: jazo-grafana-tls
+  dnsNames:
+    - grafana.${JAZO_DOMAIN}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: ${JAZO_TLS_ISSUER}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: jazo-chat
+  namespace: jazo-gateway
+spec:
+  secretName: jazo-chat-tls
+  dnsNames:
+    - chat.${JAZO_DOMAIN}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: ${JAZO_TLS_ISSUER}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: jazo-console
+  namespace: jazo-gateway
+spec:
+  secretName: jazo-console-tls
+  dnsNames:
+    - console.${JAZO_DOMAIN}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: ${JAZO_TLS_ISSUER}

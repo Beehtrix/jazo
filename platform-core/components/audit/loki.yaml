@@ -1,0 +1,139 @@
+# Loki, the audit journal: one monolithic replica on a filesystem volume.
+# Only the collector writes to it (OTLP, /otlp); its NetworkPolicy admits on
+# 3100 the collector and Grafana pods only (networkpolicies.yaml), and no
+# HTTPRoute exposes it.
+# The index labels are tenant and status (resource attributes set by the
+# collector) and service_name; everything else is the log line, rebuilt by
+# the collector from the closed list of audit fields. Value keys checked
+# against chart 21.2.1 (helm show values) and the configuration against
+# grafana/loki:3.7.9 (-verify-config).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: jazo-audit-loki
+  namespace: jazo-monitoring
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: loki
+      version: 21.2.1
+      sourceRef:
+        kind: HelmRepository
+        name: grafana-community
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    # Monolithic is the chart's name for the former SingleBinary mode.
+    deploymentMode: Monolithic
+    fullnameOverride: jazo-audit-loki
+    loki:
+      # Single tenant: the JAZO tenant is a label, not a Loki tenant.
+      auth_enabled: false
+      commonConfig:
+        replication_factor: 1
+      storage:
+        type: filesystem
+      schemaConfig:
+        configs:
+          - from: "2026-01-01"
+            store: tsdb
+            object_store: filesystem
+            schema: v13
+            index:
+              prefix: index_
+              period: 24h
+      # Retention and deletion (jazo audit erase) by the compactor.
+      compactor:
+        working_directory: /var/loki/compactor
+        retention_enabled: true
+        delete_request_store: filesystem
+        # The compactor processes a delete request once, on the index it
+        # reads at its first retention pass after this period plus 1 min.
+        # jazo audit erase writes the chunks in memory right after its
+        # request (POST /flush); they reach that index about 17 min later at
+        # most (rotation of the TSDB head, upload; sources of 3.7.9,
+        # docs/j3a-reste-a-faire.md). 25 min keeps 8 min of margin. This
+        # covers the entries Loki received before the flush, not those still
+        # on their way (LiteLLM batch, collector retries).
+        delete_request_cancel_period: 25m
+      limits_config:
+        # The default (365 days, that of audit.retentionDays) only applies if
+        # Flux applies this revision before jazo upgrade has written the
+        # variable (same tag re-pushed with new content).
+        retention_period: ${AUDIT_RETENTION:=8760h}
+        deletion_mode: filter-and-delete
+        allow_structured_metadata: true
+        # No detected_level added to the entries.
+        discover_log_levels: false
+        otlp_config:
+          resource_attributes:
+            attributes_config:
+              - action: index_label
+                attributes:
+                  - tenant
+                  - status
+      # No usage statistics sent to Grafana Labs.
+      analytics:
+        reporting_enabled: false
+      pattern_ingester:
+        enabled: false
+    singleBinary:
+      replicas: 1
+      persistence:
+        size: 10Gi
+      # Memory from measurement (J3a Task 7, e2e cluster of 14 Nov 2026):
+      # 124 MiB working set after 10 min of demo/scenarios/demo.json, rounded
+      # up to 16 MiB; limit at twice the request, above the peaks seen (125
+      # MiB in the e2e audit step, 143 MiB after a node restart). The chart
+      # sets GOMEMLIMIT to 85 % of the limit.
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          memory: 256Mi
+    # Neither the API token nor the rules sidecar: no RBAC on Secrets.
+    defaults:
+      automountServiceAccountToken: false
+    serviceAccount:
+      automountServiceAccountToken: false
+    rbac:
+      namespaced: true
+    sidecar:
+      rules:
+        enabled: false
+    ruler:
+      enabled: false
+    gateway:
+      enabled: false
+    chunksCache:
+      enabled: false
+    resultsCache:
+      enabled: false
+    memcached:
+      enabled: false
+    memcachedExporter:
+      enabled: false
+    lokiCanary:
+      enabled: false
+    test:
+      enabled: false
+    monitoring:
+      dashboards:
+        enabled: false
+      rules:
+        enabled: false
+      serviceMonitor:
+        enabled: false
+    backend:
+      replicas: 0
+    read:
+      replicas: 0
+    write:
+      replicas: 0

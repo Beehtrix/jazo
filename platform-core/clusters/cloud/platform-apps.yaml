@@ -1,0 +1,46 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: platform-apps
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-data
+  interval: 1m
+  path: ./components
+  prune: true
+  wait: true
+  timeout: 15m
+  # The cloud Gateway has one HTTPS listener per host (one Let's Encrypt
+  # certificate each) instead of the local wildcard listener "https".
+  patches:
+    - target:
+        kind: HTTPRoute
+        name: api
+      patch: |
+        - op: replace
+          path: /spec/parentRefs/0/sectionName
+          value: api
+    - target:
+        kind: HTTPRoute
+        name: auth
+      patch: |
+        - op: replace
+          path: /spec/parentRefs/0/sectionName
+          value: auth
+  # kstatus does not read the Keycloak operator conditions: wait for the
+  # server to be Ready and for the realm import to be Done without errors.
+  healthCheckExprs:
+    - apiVersion: k8s.keycloak.org/v2beta1
+      kind: Keycloak
+      current: has(status.conditions) && status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')
+    - apiVersion: k8s.keycloak.org/v2beta1
+      kind: KeycloakRealmImport
+      current: has(status.conditions) && status.conditions.exists(c, c.type == 'Done' && c.status == 'True') && !status.conditions.exists(c, c.type == 'HasErrors' && c.status == 'True')
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars

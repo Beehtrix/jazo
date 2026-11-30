@@ -1,0 +1,42 @@
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: keycloak
+  namespace: jazo-auth
+spec:
+  instances: 1
+  # The operator's default request is 1700Mi for a pod that uses ~650-700Mi
+  # (local clusters, 10 Nov 2026): with the chat stack it no longer left
+  # room on the 8 GB CI runner. The request (measured use + ~25 %) only
+  # budgets scheduling; the limit stays at the operator's 2Gi, which sizes
+  # the JVM heap.
+  resources:
+    requests:
+      memory: 832Mi
+    limits:
+      memory: 2Gi
+  db:
+    vendor: postgres
+    host: keycloak-db-rw
+    port: 5432
+    database: app
+    usernameSecret:
+      name: keycloak-db-app
+      key: username
+    passwordSecret:
+      name: keycloak-db-app
+      key: password
+  hostname:
+    hostname: https://auth.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}
+    backchannelDynamic: true
+  # TLS is terminated by the jazo Gateway; Keycloak serves plain HTTP behind it.
+  http:
+    httpEnabled: true
+  proxy:
+    headers: xforwarded
+  # Exposed through the HTTPRoute "auth", not through the operator's default Ingress.
+  ingress:
+    enabled: false
+  bootstrapAdmin:
+    user:
+      secret: keycloak-admin

@@ -1,0 +1,27 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-configs
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infra-controllers
+  interval: 1m
+  path: ./infrastructure/configs
+  prune: true
+  wait: true
+  timeout: 10m
+  # kstatus ignores the Ready condition of a cert-manager Certificate: wait
+  # for it, so that platform-data starts once HTTPS works (local CA, or Let's
+  # Encrypt in cloud; DNS-01 propagation can take minutes, hence 10m).
+  healthCheckExprs:
+    - apiVersion: cert-manager.io/v1
+      kind: Certificate
+      current: has(status.conditions) && status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars

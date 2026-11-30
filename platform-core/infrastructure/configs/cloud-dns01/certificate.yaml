@@ -1,0 +1,21 @@
+# One wildcard certificate for every host of the cluster (one Let's Encrypt
+# order whatever the number of hosts). The issuer is chosen by
+# JAZO_TLS_ISSUER (letsencrypt-staging or letsencrypt-prod). The Secret lives
+# in the Gateway namespace.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: jazo-wildcard
+  namespace: jazo-gateway
+spec:
+  secretName: jazo-wildcard-tls
+  dnsNames:
+    - "*.${JAZO_DOMAIN}"
+    - ${JAZO_DOMAIN}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: ${JAZO_TLS_ISSUER}

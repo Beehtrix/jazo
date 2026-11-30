@@ -1,0 +1,91 @@
+# The audit collector: receives the NDJSON posts of LiteLLM on 8088 (/audit,
+# header X-Jazo-Audit-Token), keeps the closed list of audit fields and writes
+# them to Loki. Its configuration is the ConfigMap jazo-audit-collector-config
+# (collector-config.yaml, key relay); the token comes from the Secret
+# jazo-audit-ingest, created by jazo install / jazo upgrade. Only the audit
+# port (8088), the health check (13133) and the internal telemetry (8888,
+# scraped by Prometheus) are open. Value keys checked
+# against chart 0.178.3 (helm show values, helm template).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: jazo-audit-collector
+  namespace: jazo-monitoring
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: opentelemetry-collector
+      version: 0.178.3
+      sourceRef:
+        kind: HelmRepository
+        name: open-telemetry
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    mode: deployment
+    replicaCount: 1
+    fullnameOverride: jazo-audit-collector
+    image:
+      repository: otel/opentelemetry-collector-contrib
+      tag: 0.163.2
+    command:
+      name: otelcol-contrib
+    # The chart mounts the key relay of this ConfigMap as /conf/relay.yaml.
+    configMap:
+      create: false
+      existingName: jazo-audit-collector-config
+    extraEnvs:
+      - name: JAZO_AUDIT_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: jazo-audit-ingest
+            key: token
+    serviceAccount:
+      automountServiceAccountToken: false
+    ports:
+      otlp:
+        enabled: false
+      otlp-http:
+        enabled: false
+      jaeger-compact:
+        enabled: false
+      jaeger-thrift:
+        enabled: false
+      jaeger-grpc:
+        enabled: false
+      zipkin:
+        enabled: false
+      # Internal telemetry of the collector (collector-config.yaml), port 8888
+      # of the chart, scraped by the ServiceMonitor jazo-audit-collector.
+      metrics:
+        enabled: true
+      audit:
+        enabled: true
+        containerPort: 8088
+        servicePort: 8088
+        protocol: TCP
+      health:
+        enabled: true
+        containerPort: 13133
+        servicePort: 13133
+        protocol: TCP
+    # Memory from measurement (J3a Task 7, e2e cluster of 14 Nov 2026):
+    # 109 MiB working set after 10 min of demo/scenarios/demo.json, 112 MiB
+    # after its first batches (Task 2); peaks of 178 MiB (e2e audit step) and
+    # 239 MiB (LiteLLM flushing its queue after a node restart), measured
+    # without a limit. Request 144 MiB and limit 288 MiB (twice the request)
+    # leave the limit, and GOMEMLIMIT (80 % of it, 230 MiB, set by
+    # useGOMEMLIMIT of the chart), around that peak. No memory_limiter in J3a
+    # (docs/j3a-reste-a-faire.md).
+    resources:
+      requests:
+        cpu: 50m
+        memory: 144Mi
+      limits:
+        memory: 288Mi

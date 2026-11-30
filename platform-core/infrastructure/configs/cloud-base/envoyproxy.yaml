@@ -1,0 +1,24 @@
+# Envoy data plane of the cloud Gateway (referenced by its
+# spec.infrastructure.parametersRef): a Service of type LoadBalancer that
+# Scaleway's cloud controller binds to the IP reserved by lab/ (scaleway_lb_ip),
+# in the zone of that IP (loadBalancerZone of jazo.yaml, fr-par-2 by default).
+# loadBalancerSourceRanges (jazo.yaml, 0.0.0.0/0 by default) becomes ACLs of
+# the Scaleway load balancer; JAZO_LB_SOURCE_RANGES is a JSON list that Flux
+# substitutes as a YAML sequence. Field names checked against the EnvoyProxy
+# CRD of gateway-helm v1.10.0.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: jazo-cloud
+  namespace: jazo-gateway
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: LoadBalancer
+        loadBalancerIP: ${JAZO_LB_IP}
+        loadBalancerSourceRanges: ${JAZO_LB_SOURCE_RANGES}
+        annotations:
+          service.beta.kubernetes.io/scw-loadbalancer-type: LB-S
+          service.beta.kubernetes.io/scw-loadbalancer-zone: ${JAZO_LB_ZONE}

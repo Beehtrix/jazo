@@ -1,0 +1,20 @@
+# Envoy data plane of the local Gateway (spec.infrastructure.parametersRef of
+# gateway.yaml). Memory request from measurement: the envoy and
+# shutdown-manager containers use about 41 MiB together on the local profile
+# (10 Nov 2026); Envoy Gateway's default request is 512Mi for envoy. No limit,
+# as upstream. The cloud Gateway has its own EnvoyProxy (cloud-base).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: jazo-local
+  namespace: jazo-gateway
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        container:
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi

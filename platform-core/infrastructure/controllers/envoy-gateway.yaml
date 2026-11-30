@@ -1,0 +1,31 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: envoy-gateway
+  namespace: envoy-gateway-system
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: gateway-helm
+      version: v1.10.0
+      sourceRef:
+        kind: HelmRepository
+        name: envoy-gateway
+        namespace: flux-system
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  # Memory request from measurement (58 MiB used on the local profile,
+  # 10 Nov 2026; chart default 256Mi); the chart's 1Gi limit is kept.
+  values:
+    deployment:
+      envoyGateway:
+        resources:
+          requests:
+            memory: 96Mi

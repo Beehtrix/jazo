@@ -1,0 +1,94 @@
+# Cloud Gateway: the same names as the local one (GatewayClass and Gateway
+# "jazo", namespace jazo-gateway) so the shared HTTPRoutes attach to it; one
+# HTTPS listener per host, the HTTPRoutes are re-attached to them by the
+# patches of clusters/cloud. The listeners reference the per-host Secrets of
+# cloud-http01/certificates.yaml; cloud-dns01 patches them to the single
+# wildcard Secret. The "http" listener serves the HTTPS redirect and, in
+# http01, the ACME challenges.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: jazo
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: jazo
+  namespace: jazo-gateway
+spec:
+  gatewayClassName: jazo
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: jazo-cloud
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      hostname: "*.${JAZO_DOMAIN}"
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: api
+      port: 443
+      protocol: HTTPS
+      hostname: api.${JAZO_DOMAIN}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: jazo-api-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: auth
+      port: 443
+      protocol: HTTPS
+      hostname: auth.${JAZO_DOMAIN}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: jazo-auth-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: grafana
+      port: 443
+      protocol: HTTPS
+      hostname: grafana.${JAZO_DOMAIN}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: jazo-grafana-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: chat
+      port: 443
+      protocol: HTTPS
+      hostname: chat.${JAZO_DOMAIN}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: jazo-chat-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: console
+      port: 443
+      protocol: HTTPS
+      hostname: console.${JAZO_DOMAIN}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: jazo-console-tls
+      allowedRoutes:
+        namespaces:
+          from: All

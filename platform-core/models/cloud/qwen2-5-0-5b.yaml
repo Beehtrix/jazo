@@ -1,0 +1,18 @@
+# Cloud profile model, the same as local until J2c adds the GPU models:
+# rendered by the jazo operator (PVC, Deployment, Service, ServiceMonitor,
+# KEDA ScaledObject) from the catalogue entry (models/catalog.yaml, the single
+# source of the URL and SHA-256) and registered in LiteLLM as
+# qwen2.5-0.5b-instruct and chat-default.
+apiVersion: jazo.ai/v1alpha1
+kind: ModelDeployment
+metadata:
+  name: qwen2-5-0-5b
+  namespace: jazo-models
+spec:
+  model: qwen2.5-0.5b-instruct
+  aliases:
+    - chat-default
+  autoscaling:
+    minReplicas: 1
+    maxReplicas: 1
+    queueTarget: 4

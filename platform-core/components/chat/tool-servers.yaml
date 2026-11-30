@@ -1,0 +1,29 @@
+# The MCP tool servers of Open WebUI (ADR 0008), managed by
+# `jazo chat tool add|list|remove`: Flux creates this ConfigMap once
+# (ssa: IfNotPresent) and never overwrites the changes of the CLI. No secret
+# here: the tokens are in the Secret chat-tool-tokens, and the operator
+# renders TOOL_SERVER_CONNECTIONS (with the tokens) into the Secret
+# openwebui-connections, whose hash rolls Open WebUI.
+#
+# Default: jazo-platform, the read-only MCP server of the operator, for the
+# Open WebUI admins only (Keycloak group platform-admins).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: chat-tool-servers
+  namespace: jazo-chat
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+data:
+  servers.json: |
+    [
+      {
+        "name": "jazo-platform",
+        "url": "http://jazo-platform-mcp.jazo-product.svc:8090/mcp",
+        "auth": "bearer",
+        "groups": [
+          "platform-admins"
+        ],
+        "description": "État de la plateforme JAZO en lecture seule : locataires, modèles déployés, consommation du mois, santé."
+      }
+    ]

@@ -1,0 +1,219 @@
+# Open WebUI (J2d): the chat interface of the non-developer users, at
+# https://chat.${JAZO_DOMAIN}. Configured from Git only: ENABLE_PERSISTENT_CONFIG
+# False makes the environment win at every start (changes made in the admin
+# UI are lost at the next restart). Its data (users, chats, documents and,
+# through pgvector, their embeddings) are in jazo-chat/openwebui-db; the
+# uploaded files on the PVC open-webui.
+#
+# Models: a single connection to LiteLLM with the key of the tenant "chat"
+# (Secret openwebui-connections, written by the operator: OPENAI_API_BASE_URLS,
+# OPENAI_API_KEYS, OPENAI_API_CONFIGS, RAG_OPENAI_API_KEY, and
+# TOOL_SERVER_CONNECTIONS: the MCP tool servers of the ConfigMap
+# chat-tool-servers with their tokens, ADR 0008). Open WebUI v0.13
+# cannot restrict a connection to the Keycloak groups of a tenant
+# declaratively: ADR 0007. The operator stamps the hash of that Secret on the
+# pod template (annotation jazo.ai/connections-hash), which rolls the pod when
+# the connection changes; keep the drift detection of this HelmRelease off,
+# or it would remove the annotation.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: open-webui
+  namespace: jazo-chat
+spec:
+  interval: 10m
+  # First install: a 1.6 GB image and a start of about a minute on a busy node.
+  timeout: 15m
+  chart:
+    spec:
+      chart: open-webui
+      version: 18.0.0
+      sourceRef:
+        kind: HelmRepository
+        name: open-webui
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    fullnameOverride: open-webui
+    # Standard image (not -slim): it extracts PDF and Office documents
+    # itself, without Tika. The chart 18.0.0 defaults to 0.13.0.
+    image:
+      repository: ghcr.io/open-webui/open-webui
+      tag: v0.13.3@sha256:46b59158e6558eeb980bc828e0f1b30238ad24d82ed84d5e5eda1dab2a082f14
+      pullPolicy: IfNotPresent
+    ollama:
+      enabled: false
+    pipelines:
+      enabled: false
+    tika:
+      enabled: false
+    terminals:
+      enabled: false
+    # One replica: the websocket manager stays in memory, without Redis.
+    websocket:
+      enabled: true
+      manager: ""
+      redis:
+        enabled: false
+    replicaCount: 1
+    workload:
+      kind: Deployment
+    # The PVC is ReadWriteOnce: never two pods at once.
+    strategy:
+      type: Recreate
+    persistence:
+      enabled: true
+      size: 2Gi
+    # No OpenAI default (api.openai.com and a dummy key): the connection
+    # comes from the operator's Secret only.
+    enableOpenaiApi: true
+    openaiBaseApiUrl: ""
+    openaiApiKey: ""
+    sso:
+      enabled: true
+      enableSignup: true
+      # Keycloak groups claim (short names, client open-webui): members of
+      # platform-admins are Open WebUI admins, any other user is a user.
+      enableRoleManagement: true
+      roleManagement:
+        rolesClaim: groups
+        allowedRoles: "*"
+        adminRoles: platform-admins
+      enableGroupManagement: true
+      groupManagement:
+        groupsClaim: groups
+      oidc:
+        enabled: true
+        clientId: open-webui
+        clientExistingSecret: openwebui-oidc-client
+        clientExistingSecretKey: client-secret
+        # The in-cluster discovery document: Keycloak (backchannelDynamic)
+        # returns the browser endpoints on https://auth.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}
+        # and the token, userinfo and JWKS endpoints on this service.
+        providerUrl: http://keycloak-service.jazo-auth.svc:8080/realms/jazo/.well-known/openid-configuration
+        providerName: JAZO
+        # offline_access: refresh token for the tools that use the user's token (MCP).
+        scopes: openid email profile offline_access
+    extraEnvVars:
+      # The redirect URI registered on the Keycloak client open-webui.
+      - name: WEBUI_URL
+        value: https://chat.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}
+      - name: OPENID_REDIRECT_URI
+        value: https://chat.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}/oauth/oidc/callback
+      # Stable across restarts: sessions and stored OAuth tokens stay readable.
+      - name: WEBUI_SECRET_KEY
+        valueFrom:
+          secretKeyRef:
+            name: openwebui-secret
+            key: WEBUI_SECRET_KEY
+      - name: DATABASE_URL
+        valueFrom:
+          secretKeyRef:
+            name: openwebui-db-app
+            key: uri
+      # Local admin created at the first start of an empty database: it holds
+      # the "first account" slot, otherwise the first SSO user to log in
+      # would become admin whatever their groups. It cannot log in (password
+      # sign-in is off); SSO admins come from platform-admins.
+      - name: WEBUI_ADMIN_EMAIL
+        valueFrom:
+          secretKeyRef:
+            name: openwebui-admin
+            key: WEBUI_ADMIN_EMAIL
+      - name: WEBUI_ADMIN_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: openwebui-admin
+            key: WEBUI_ADMIN_PASSWORD
+      - name: WEBUI_ADMIN_NAME
+        value: Amorçage JAZO
+      - name: ENABLE_PERSISTENT_CONFIG
+        value: "False"
+      # Never link an SSO login to an existing account by email: the
+      # bootstrap admin (WEBUI_ADMIN_EMAIL) must stay unreachable even if a
+      # Keycloak user is created with that address.
+      - name: OAUTH_MERGE_ACCOUNTS_BY_EMAIL
+        value: "False"
+      # SSO only: no login form, no password sign-in, no local sign-up.
+      - name: ENABLE_LOGIN_FORM
+        value: "False"
+      - name: ENABLE_PASSWORD_AUTH
+        value: "False"
+      - name: ENABLE_SIGNUP
+        value: "False"
+      - name: DEFAULT_USER_ROLE
+        value: user
+      - name: ENABLE_OAUTH_GROUP_CREATION
+        value: "True"
+      # Without it a non-admin sees no model of a connection: Open WebUI
+      # only lists the models that have an access-controlled entry in its
+      # database (ADR 0007). The single connection holds only the models of
+      # the chat tenant; LiteLLM enforces its key.
+      - name: BYPASS_MODEL_ACCESS_CONTROL
+        value: "True"
+      # RAG: embeddings by LiteLLM (ModelDeployment jazo-models/embed-default),
+      # vectors in PostgreSQL (pgvector, in DATABASE_URL).
+      - name: VECTOR_DB
+        value: pgvector
+      - name: RAG_EMBEDDING_ENGINE
+        value: openai
+      - name: RAG_EMBEDDING_MODEL
+        value: embed-default
+      - name: RAG_OPENAI_API_BASE_URL
+        value: http://litellm.jazo-gateway.svc:4000/v1
+      # No built-in tool of Open WebUI by default (time, knowledge bases,
+      # notes, tasks, automations, calendar...): from its web page, and only
+      # from it, Open WebUI v0.13.3 adds their definitions to every message,
+      # about thirty tools and 7 000 tokens (measured on the lab, 16 Nov
+      # 2026), more than the 4 096 tokens of the CPU model, which then
+      # refuses every message. The attached documents (RAG) and the MCP tool
+      # servers do not depend on it. This is the default of every model of
+      # the connection; an administrator turns the built-in tools back on per
+      # model in Open WebUI (Admin > Models, capability "Builtin Tools"): the
+      # settings of a model are data, kept across restarts.
+      - name: DEFAULT_MODEL_METADATA
+        value: '{"capabilities":{"builtin_tools":false}}'
+      # No update check, no model download from Hugging Face.
+      - name: OFFLINE_MODE
+        value: "True"
+    extraEnvFrom:
+      - secretRef:
+          name: openwebui-connections
+    startupProbe:
+      httpGet:
+        path: /health
+        port: http
+      periodSeconds: 10
+      failureThreshold: 60
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: http
+      periodSeconds: 30
+      failureThreshold: 4
+    readinessProbe:
+      httpGet:
+        path: /health/db
+        port: http
+      periodSeconds: 10
+    copyAppData:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+    # Local profile: 50m on a 2-vCPU host (no CPU limit). Memory measured on
+    # v0.13.3 (standard image, pgvector, RAG through LiteLLM): 520 to 660 MiB
+    # in Docker; on k3s 644 to 670 MiB at rest and up to 855 MiB just after
+    # the start (10 Nov 2026). Request: steady use + ~25 %; the limit leaves
+    # room for the start and for large documents.
+    resources:
+      requests:
+        cpu: 50m
+        memory: 832Mi
+      limits:
+        memory: 1536Mi

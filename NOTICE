@@ -1,0 +1,36 @@
+JAZO
+Copyright 2026 JAZO
+
+This product is licensed under the GNU Affero General Public License,
+version 3 only (AGPL-3.0-only). See LICENSE.
+
+The name "JAZO" and the JAZO logo are trademarks of JAZO and are not
+licensed under the AGPL. See TRADEMARKS.md.
+
+Third-party software
+--------------------
+
+The jazo binaries compile in Go modules and embed a static web console
+built from npm packages. Their licences are permissive (Apache-2.0, MIT,
+BSD-2-Clause, BSD-3-Clause, ISC, 0BSD) or weak copyleft used unmodified
+(MPL-2.0: github.com/cyphar/filepath-securejoin). The full list, with
+versions, is in docs/open-source/third-party-licenses.md.
+
+JAZO installs, but does not embed or modify, the following components,
+each pulled from its upstream registry under its own licence:
+
+- Keycloak, KEDA, KAI Scheduler, vLLM, Envoy Gateway, cert-manager,
+  CloudNativePG, OpenTelemetry Collector, Flux, Prometheus,
+  kube-state-metrics, node-exporter, NVIDIA DCGM exporter: Apache-2.0
+- llama.cpp, LiteLLM (outside its "enterprise" directory): MIT
+- PostgreSQL: PostgreSQL License; pgvector: PostgreSQL License
+- Grafana, Loki: AGPL-3.0
+- curl: curl License
+- Open WebUI: Open WebUI License (BSD-3-Clause with a branding clause).
+  JAZO does not alter the "Open WebUI" name or logo. Removing or
+  replacing that branding for more than 50 end users in any rolling
+  30-day period requires written permission or an enterprise licence
+  from Open WebUI Inc.
+
+Language models deployed by JAZO keep their own licences; each catalogue
+entry states it (platform-core/models/catalog.yaml, field "license").

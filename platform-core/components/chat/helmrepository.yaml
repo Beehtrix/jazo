@@ -1,0 +1,9 @@
+# Official Open WebUI chart repository; only the chat Kustomization uses it.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: open-webui
+  namespace: flux-system
+spec:
+  interval: 1h
+  url: https://helm.openwebui.com/

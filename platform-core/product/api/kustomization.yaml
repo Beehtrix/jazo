@@ -1,0 +1,20 @@
+# jazo-api, the closed part of the product (ADR 0011): applied by the Flux
+# Kustomization product-api, in its own namespace jazo-console, so that the
+# whole directory can be removed in one go.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rbac.yaml
+  - deployment.yaml
+  - service.yaml
+  - httproute.yaml
+  - networkpolicy.yaml
+# The API reads the model catalogue once at start (--catalog-file), like the
+# operator (product/operator): same file, same content hash in the name, so a
+# changed catalogue changes the volume of the Deployment and rolls the pod.
+# `make kustomize-check` passes --load-restrictor LoadRestrictionsNone.
+configMapGenerator:
+  - name: jazo-catalog
+    namespace: jazo-console
+    files:
+      - catalog.yaml=../../models/catalog.yaml

@@ -1,0 +1,17 @@
+# PriorityClass of the vLLM pods of the jazo operator (KAIPriorityClass in
+# internal/operator/modeldeployment/vllm.go, checked by test/policy). KAI
+# Scheduler treats a PriorityClass value below 100 as preemptible: such a pod
+# can run over the quota of its queue, and be reclaimed when another queue
+# needs its guaranteed share. The chart class "inference" (125) is not
+# preemptible: it never goes over quota. preemptionPolicy is left to its
+# default.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: jazo-inference
+value: 75
+globalDefault: false
+description: >-
+  Inference pods of JAZO models served by vLLM. KAI Scheduler treats values
+  below 100 as preemptible, which is what lets a tenant run over its queue
+  quota and be reclaimed by the queues that need their share.

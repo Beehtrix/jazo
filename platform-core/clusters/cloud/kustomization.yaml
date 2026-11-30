@@ -1,0 +1,19 @@
+# Cloud profile (managed Kubernetes, Let's Encrypt, cloud load balancer): the
+# same Flux Kustomizations and graph as clusters/local. Only spec.path
+# (infra-configs, models) and spec.patches (routes, operator pull secret) differ;
+# test/policy/layering_test.go enforces it. The cloud profile alone adds kai and
+# kai-configs (KAI Scheduler, kai.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - infra-controllers.yaml
+  - infra-configs.yaml
+  - platform-data.yaml
+  - platform-apps.yaml
+  - product.yaml
+  - models.yaml
+  - monitoring-configs.yaml
+  - keycloak-clients.yaml
+  - chat.yaml
+  - gpu-metrics.yaml
+  - kai.yaml

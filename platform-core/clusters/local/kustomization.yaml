@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - infra-controllers.yaml
+  - infra-configs.yaml
+  - platform-data.yaml
+  - platform-apps.yaml
+  - product.yaml
+  - models.yaml
+  - monitoring-configs.yaml
+  - keycloak-clients.yaml
+  - chat.yaml
+  - gpu-metrics.yaml

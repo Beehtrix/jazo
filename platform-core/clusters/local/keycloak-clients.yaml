@@ -1,0 +1,27 @@
+# Keycloak clients that the realm import cannot add to an existing realm
+# (Job openwebui-oidc-client). A Kustomization of its own that nothing
+# depends on: a failing Job only makes keycloak-clients not Ready, never
+# platform-apps, product-operator or models. The Job deletes itself 5 min
+# after it ends (ttlSecondsAfterFinished) and Flux recreates it at the next
+# reconciliation: it reruns about every 10 min (interval 5m), which repairs a
+# client deleted by hand and pushes a rotated client secret to Keycloak.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: keycloak-clients
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: platform-apps
+  interval: 5m
+  path: ./components/keycloak-clients
+  prune: true
+  wait: true
+  timeout: 10m
+  sourceRef:
+    kind: OCIRepository
+    name: jazo-platform-core
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: jazo-cluster-vars

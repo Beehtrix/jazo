@@ -1,0 +1,103 @@
+# Cost model (ADR 0010): the cost of a tenant is the GPUs reserved for it
+# times the hourly price of a GPU (cost section of jazo.yaml, cluster variable
+# COST_GPU_HOUR). A tenant pays for its dedicated models, and for a share of
+# each shared model equal to its share of the tokens that model served in the
+# last hour; tokens without a team go to _platform, a shared model without
+# traffic in the last hour to _non_attribue. Every reserved GPU is attributed
+# once: sum(jazo:gpu_allocated:tenant) = sum(jazo_modeldeployment_gpu_allocated).
+#
+# Inputs: the operator gauges (jazo_modeldeployment_*, namespace of the
+# ModelDeployment kept by honorLabels) and the LiteLLM token counter (label
+# team = tenant name, model_id = LiteLLM model ID md-…). Their target labels
+# are aggregated away before any join; the operator gauges go through
+# max by (namespace, name, tenant, shared) first, so that a ModelDeployment
+# scraped from two operator pods during a rollout counts once. The series of a deleted
+# ModelDeployment disappear, and so does its cost: no last_over_time.
+#
+# Only the two constants carry a Flux substitution (test/rules); the default
+# 0 covers a revision applied before jazo upgrade writes the variables.
+# Names and labels of the recorded series are read by the Grafana views.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jazo-cost
+  namespace: jazo-monitoring
+spec:
+  groups:
+    # Rules of a group run in order: each one reads the series recorded by
+    # the previous ones at the same evaluation.
+    - name: jazo-cost
+      # One sample per minute: the cost views turn the hourly series into
+      # amounts with sum_over_time(...) / 60 (test/policy, TestDashboards_costIntervalPinned).
+      interval: 1m
+      rules:
+        # Price of one GPU for one hour, in cost.currency.
+        - record: jazo:cost:gpu_hour
+          expr: vector(${COST_GPU_HOUR:=0})
+        # Price of a million tokens of the reference API (0: not set).
+        - record: jazo:cost:api_reference_per_mtok
+          expr: vector(${COST_API_REFERENCE_PER_MTOK:=0})
+
+        # Tokens per second over the last hour, by tenant and LiteLLM model
+        # ID; LiteLLM writes team "None" (or nothing) for a call without team.
+        - record: jazo:tokens:tenant_model_id:rate1h
+          expr: |
+            sum by (tenant, model_id) (
+              label_replace(
+                label_replace(
+                  rate(litellm_total_tokens_metric_total{namespace="jazo-gateway"}[1h]),
+                  "tenant", "$1", "team", "(.+)"
+                ),
+                "tenant", "_platform", "team", "|None"
+              )
+            )
+        - record: jazo:tokens:tenant:rate1h
+          expr: sum by (tenant) (jazo:tokens:tenant_model_id:rate1h)
+        # The same, by ModelDeployment: its model IDs come from the operator.
+        - record: jazo:tokens:tenant_model:rate1h
+          expr: |
+            sum by (namespace, name, tenant) (
+                jazo:tokens:tenant_model_id:rate1h
+              * on (model_id) group_left (namespace, name)
+                max by (namespace, name, model_id) (jazo_modeldeployment_litellm_model)
+            )
+
+        # GPUs held by each tenant, by source.
+        - record: jazo:gpu_allocated:tenant_source
+          labels:
+            source: dedicated
+          expr: sum by (tenant) (max by (namespace, name, tenant, shared) (jazo_modeldeployment_gpu_allocated{shared!="true"}))
+        # Share of each shared model with traffic: tokens of the tenant over
+        # the tokens of the model, kept only when the latter is positive (no 0/0).
+        - record: jazo:gpu_allocated:tenant_source
+          labels:
+            source: shared
+          expr: |
+            sum by (tenant) (
+                jazo:tokens:tenant_model:rate1h
+              / on (namespace, name) group_left ()
+                (sum by (namespace, name) (jazo:tokens:tenant_model:rate1h) > 0)
+              * on (namespace, name) group_left ()
+                sum by (namespace, name) (max by (namespace, name, tenant, shared) (jazo_modeldeployment_gpu_allocated{shared="true"}))
+            )
+        # Shared models without traffic in the last hour.
+        - record: jazo:gpu_allocated:tenant_source
+          labels:
+            source: unattributed
+            tenant: _non_attribue
+          expr: |
+            sum (
+                sum by (namespace, name) (max by (namespace, name, tenant, shared) (jazo_modeldeployment_gpu_allocated{shared="true"}))
+              unless on (namespace, name)
+                (sum by (namespace, name) (jazo:tokens:tenant_model:rate1h) > 0)
+            )
+        - record: jazo:gpu_allocated:tenant
+          expr: sum by (tenant) (jazo:gpu_allocated:tenant_source)
+
+        # Hourly cost, in cost.currency.
+        - record: jazo:cost_per_hour:tenant
+          expr: jazo:gpu_allocated:tenant * on () group_left () jazo:cost:gpu_hour
+        - record: jazo:cost_per_hour:model
+          expr: |
+            sum by (namespace, name) (max by (namespace, name, tenant, shared) (jazo_modeldeployment_gpu_allocated))
+            * on () group_left () jazo:cost:gpu_hour

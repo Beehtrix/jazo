@@ -1,0 +1,219 @@
+# Creates or updates the Keycloak client open-webui of the realm jazo. The
+# realm import (components/keycloak/realm-jazo.yaml) only runs on a new
+# install: on a cluster whose realm already exists (upgrade, realm imported
+# before this client existed) this Job adds the client; on every run it
+# reapplies the settings of the realm import (client, group mapper, default
+# and optional client scopes) and the client secret currently in
+# jazo-auth/openwebui-oidc-client (read at run time through secretKeyRef, never
+# written in this manifest). It is idempotent and never prints a secret: the
+# client secret reaches kcadm.sh on stdin, the admin password through
+# KC_CLI_PASSWORD, neither on a command line.
+#
+# Self-healing: the Job deletes itself 5 min after it ends, successful or
+# not, and Flux (Kustomization keycloak-clients, interval 5m) recreates it:
+# it reruns about every 10 min, so a client deleted by hand or a rotated
+# secret is repaired without a new revision. keycloak-clients is a Flux
+# Kustomization that nothing depends on: a failing run never blocks
+# platform-apps, the operator or the models.
+#
+# Flux substitutes ${NAME} in this manifest: the script only uses $NAME (no
+# braces), which Flux leaves to the shell. A Job's pod template is immutable:
+# kustomize.toolkit.fluxcd.io/force recreates the Job when it changes.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: openwebui-oidc-client
+  namespace: jazo-auth
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kcadm
+          image: quay.io/keycloak/keycloak:26.8.2
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -eu
+              REALM=jazo
+              CFG=/tmp/kcadm.config
+              kc() { /opt/keycloak/bin/kcadm.sh "$@" --config "$CFG"; }
+
+              # keycloak-clients runs after platform-apps (Keycloak Ready,
+              # realm imported): a short wait covers a restarting Keycloak.
+              # The admin password comes from KC_CLI_PASSWORD.
+              n=0
+              until kc config credentials --server http://keycloak-service.jazo-auth.svc:8080 \
+                  --realm master --user "$ADMIN_USER" </dev/null >/dev/null 2>&1 \
+                  && kc get "realms/$REALM" --fields realm >/dev/null 2>&1; do
+                n=$((n + 1))
+                if [ "$n" -ge 24 ]; then
+                  echo "Keycloak ou le realm $REALM est injoignable après 4 min" >&2
+                  exit 1
+                fi
+                sleep 10
+              done
+
+              # Same settings as the client open-webui of realm-jazo.yaml.
+              DEFAULT_SCOPES="basic profile email roles web-origins"
+              OPTIONAL_SCOPES="offline_access"
+              client_json() {
+                cat <<EOF
+              {
+                "clientId": "open-webui",
+                "name": "Open WebUI",
+                "enabled": true,
+                "protocol": "openid-connect",
+                "publicClient": false,
+                "standardFlowEnabled": true,
+                "directAccessGrantsEnabled": false,
+                "secret": "$OPENWEBUI_CLIENT_SECRET",
+                "redirectUris": ["$REDIRECT_URI"],
+                "webOrigins": ["$WEB_ORIGIN"]
+              }
+              EOF
+              }
+              mapper_json() {
+                cat <<'EOF'
+              {
+                "name": "groups",
+                "protocol": "openid-connect",
+                "protocolMapper": "oidc-group-membership-mapper",
+                "consentRequired": false,
+                "config": {
+                  "claim.name": "groups",
+                  "full.path": "false",
+                  "id.token.claim": "true",
+                  "access.token.claim": "true",
+                  "userinfo.token.claim": "true"
+                }
+              }
+              EOF
+              }
+
+              ID=$(kc get clients -r "$REALM" -q clientId=open-webui --fields id --format csv --noquotes)
+              if [ -z "$ID" ]; then
+                ID=$(client_json | kc create clients -r "$REALM" -f - -i)
+                echo "client open-webui créé"
+              else
+                client_json | kc update "clients/$ID" -r "$REALM" -f - --merge
+                echo "client open-webui mis à jour"
+              fi
+
+              # Group Membership mapper with short names.
+              MID=$(kc get "clients/$ID/protocol-mappers/models" -r "$REALM" --fields id,name --format csv --noquotes | grep ',groups$' | cut -d, -f1)
+              if [ -z "$MID" ]; then
+                mapper_json | kc create "clients/$ID/protocol-mappers/models" -r "$REALM" -f -
+                echo "mapper groups créé"
+              else
+                mapper_json | kc update "clients/$ID/protocol-mappers/models/$MID" -r "$REALM" -f - --merge
+                echo "mapper groups mis à jour"
+              fi
+
+              # Client scopes: exactly DEFAULT_SCOPES as default and
+              # OPTIONAL_SCOPES as optional (a client created here otherwise
+              # gets the realm defaults: acr, address, phone...).
+              SCOPES=$(kc get client-scopes -r "$REALM" --fields id,name --format csv --noquotes)
+              scope_id() { printf '%s\n' "$SCOPES" | grep ",$1\$" | cut -d, -f1; }
+              linked() { kc get "clients/$ID/$1-client-scopes" -r "$REALM" --fields name --format csv --noquotes; }
+              sync_scopes() {
+                kind=$1
+                want=$2
+                current=$(linked "$kind")
+                for s in $current; do
+                  case " $want " in
+                    *" $s "*) ;;
+                    *)
+                      kc delete "clients/$ID/$kind-client-scopes/$(scope_id "$s")" -r "$REALM"
+                      echo "scope $s retiré ($kind)"
+                      ;;
+                  esac
+                done
+                for s in $want; do
+                  if ! printf '%s\n' "$current" | grep -qx "$s"; then
+                    sid=$(scope_id "$s")
+                    if [ -z "$sid" ]; then
+                      echo "scope $s introuvable dans le realm $REALM" >&2
+                      exit 1
+                    fi
+                    kc update "clients/$ID/$kind-client-scopes/$sid" -r "$REALM"
+                    echo "scope $s ajouté ($kind)"
+                  fi
+                done
+              }
+              # Removals before additions: a scope moves from default to
+              # optional (or back) in one run.
+              sync_scopes default "$DEFAULT_SCOPES"
+              sync_scopes optional "$OPTIONAL_SCOPES"
+
+              # The realm user admin (realm-jazo.yaml) needs the realm default
+              # roles: a user created by a realm import gets only the roles it
+              # lists, and without offline_access Keycloak refuses the
+              # offline_access scope that Open WebUI requests ("Offline tokens
+              # not allowed for the user or client"). Users created later get
+              # the default roles from Keycloak. add-roles is idempotent; the
+              # Job runs about every 10 min, so it also restores the role if it
+              # is removed by hand. The lookup is on its own line: under set -e
+              # a failing kcadm call fails the Job instead of skipping the grant.
+              uid=$(kc get users -r "$REALM" -q username=admin -q exact=true --fields id --format csv --noquotes)
+              if [ -n "$uid" ]; then
+                kc add-roles -r "$REALM" --uusername admin --rolename "default-roles-$REALM"
+                echo "rôles par défaut du realm accordés à admin"
+              else
+                echo "pas d'utilisateur admin dans le realm $REALM : rôles par défaut non accordés"
+              fi
+              echo "client open-webui prêt"
+          env:
+            - name: ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin
+                  key: username
+            # Read by kcadm.sh config credentials (no --password argument).
+            - name: KC_CLI_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: keycloak-admin
+                  key: password
+            - name: OPENWEBUI_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: openwebui-oidc-client
+                  key: client-secret
+            - name: REDIRECT_URI
+              value: https://chat.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}/oauth/oidc/callback
+            - name: WEB_ORIGIN
+              value: https://chat.${JAZO_DOMAIN}:${JAZO_HTTPS_PORT}
+            # kcadm.sh is a Java client (JVM options from KC_OPTS): keep its
+            # heap small.
+            - name: KC_OPTS
+              value: -XX:MaxRAMPercentage=50
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

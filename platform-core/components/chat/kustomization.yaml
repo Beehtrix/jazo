@@ -1,0 +1,10 @@
+# Open WebUI, the chat interface (J2d), applied by the Flux Kustomization
+# "chat" once the operator (which writes its connection Secret) and the data
+# layer (database openwebui-db) are in place.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - helmrepository.yaml
+  - helmrelease.yaml
+  - httproute.yaml
+  - tool-servers.yaml

@@ -1,0 +1,52 @@
+# cert-manager DNS-01 webhook for Scaleway Domains and DNS (API group
+# acme.scaleway.com, solver "scaleway"). Installed by the dns01 mode only.
+# The credentials are never in Git: the webhook reads SCW_ACCESS_KEY and
+# SCW_SECRET_KEY from the Secret cert-manager/scaleway-dns, created by
+# `jazo install` from the lab application key (DomainsDNSFullAccess), both as
+# its environment (secret.externalSecretName) and through the issuer config
+# (issuers.yaml). The chart's serving certificate comes from cert-manager,
+# hence the dependency. Certificates requested before the webhook is up are
+# retried by cert-manager; Flux waits for this HelmRelease and the
+# Certificate (wait: true, healthCheckExprs of infra-configs). The chart
+# repository lives here too, so that local and cloud-http01 never fetch from
+# helm.scw.cloud.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: scaleway
+  namespace: flux-system
+spec:
+  interval: 1h
+  url: https://helm.scw.cloud/
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: scaleway-certmanager-webhook
+  namespace: cert-manager
+spec:
+  interval: 10m
+  dependsOn:
+    - name: cert-manager
+      namespace: cert-manager
+  chart:
+    spec:
+      chart: scaleway-certmanager-webhook
+      version: 0.4.3
+      sourceRef:
+        kind: HelmRepository
+        name: scaleway
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    groupName: acme.scaleway.com
+    certManager:
+      namespace: cert-manager
+      serviceAccountName: cert-manager
+    secret:
+      externalSecretName: scaleway-dns

@@ -1,0 +1,1071 @@
+openapi: 3.1.0
+info:
+  title: jazo-api
+  description: API d'administration de la plateforme JAZO, celle qu'utilise la console.
+  version: 1.0.0-alpha.1
+servers:
+  - url: /
+security:
+  - bearer: []
+paths:
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: Identité et rôles de l'appelant
+      description: >-
+        Accessible avec tout jeton valide, avec ou sans rôle. Les rôles viennent
+        des groupes Keycloak du jeton : `/platform-admins` (administrateur de la
+        plateforme), `/tenants/<nom>/<nom>.admins` (`tenant-admin`) et
+        `/tenants/<nom>/<nom>.viewers` (`viewer`). Un administrateur de la
+        plateforme n'a de locataire que si ses groupes lui en donnent.
+      responses:
+        "200":
+          description: Identité
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subject, username, platformAdmin, tenants]
+                properties:
+                  subject:
+                    type: string
+                  username:
+                    type: string
+                  platformAdmin:
+                    type: boolean
+                  tenants:
+                    type: array
+                    description: Triés par nom ; vide sans rôle de locataire.
+                    items:
+                      type: object
+                      required: [name, role]
+                      properties:
+                        name:
+                          type: string
+                        role:
+                          type: string
+                          enum: [tenant-admin, viewer]
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/version:
+    get:
+      operationId: getVersion
+      summary: Version de jazo-api
+      responses:
+        "200":
+          description: Version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version]
+                properties:
+                  version:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/openapi.yaml:
+    get:
+      operationId: getOpenAPI
+      summary: Contrat OpenAPI de jazo-api
+      responses:
+        "200":
+          description: Le présent document
+          content:
+            application/yaml:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/v1/tenants:
+    get:
+      operationId: listTenants
+      summary: Locataires visibles par l'appelant
+      description: >-
+        Un administrateur de la plateforme voit tous les locataires ; les autres
+        ne voient que ceux dont ils ont un rôle. Triés par nom. Un locataire dont
+        le groupe Keycloak existe mais dont l'objet n'existe pas est absent.
+      responses:
+        "200":
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tenants]
+                properties:
+                  tenants:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Tenant"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createTenant
+      summary: Crée un locataire (administrateur de la plateforme)
+      description: >-
+        N'attend pas que l'opérateur ait rendu le locataire prêt : `ready` passe
+        à `true` ensuite. Corps JSON obligatoire (`Content-Type: application/json`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantCreate"
+      responses:
+        "201":
+          description: Créé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantWrite"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/tenants/{tenant}:
+    get:
+      parameters:
+      - $ref: "#/components/parameters/Tenant"
+      operationId: getTenant
+      summary: Un locataire
+      responses:
+        "200":
+          description: Le locataire
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tenant]
+                properties:
+                  tenant:
+                    $ref: "#/components/schemas/Tenant"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      parameters:
+      - $ref: "#/components/parameters/Tenant"
+      operationId: patchTenant
+      summary: Modifie un locataire (administrateur de la plateforme)
+      description: >-
+        Au moins un champ. Les champs absents ne changent pas ; `allowedModels`
+        ne peut pas être vide (`400` : cela révoquerait toutes les clés). La CLI n'a pas de
+        commande équivalente : `equivalent` est vide.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenantPatch"
+      responses:
+        "200":
+          description: Modifié
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantWrite"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      parameters:
+      - $ref: "#/components/parameters/Tenant"
+      operationId: deleteTenant
+      summary: Supprime un locataire, ses clés et ses modèles (administrateur de la plateforme)
+      description: >-
+        Le corps `{"confirm":"<nom>"}` doit reprendre exactement le nom du chemin.
+        `default` et `chat` ne sont pas supprimables par l'API (`409`), ni un
+        locataire posé par Flux (`409`). La suppression est asynchrone : l'opérateur retire l'espace de noms ensuite.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              additionalProperties: false
+              properties:
+                confirm:
+                  type: string
+      responses:
+        "200":
+          description: Suppression demandée
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, equivalent]
+                properties:
+                  name:
+                    type: string
+                  equivalent:
+                    $ref: "#/components/schemas/Equivalent"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/catalog:
+    get:
+      operationId: getCatalog
+      summary: Catalogue des modèles déployables
+      description: Les entrées à accès restreint (`gated`) sont listées mais ne sont pas déployables. Triées par nom.
+      responses:
+        "200":
+          description: Catalogue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [models]
+                properties:
+                  models:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CatalogEntry"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/v1/models:
+    get:
+      operationId: listSharedModels
+      summary: Instances de modèles partagées
+      responses:
+        "200":
+          $ref: "#/components/responses/Models"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createSharedModel
+      summary: Déploie un modèle partagé (administrateur de la plateforme)
+      description: >-
+        Équivalent de `jazo model deploy --shared`. N'attend pas que le modèle
+        soit prêt (lire `phase`). Un modèle inconnu du catalogue ou à accès
+        restreint est refusé (`400`). `409` si le locataire propriétaire n'est
+        pas encore prêt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModelCreate"
+      responses:
+        "201":
+          $ref: "#/components/responses/ModelWrite"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/models/{name}:
+    delete:
+      parameters:
+      - $ref: "#/components/parameters/ModelName"
+      operationId: deleteSharedModel
+      summary: Supprime une instance partagée (administrateur de la plateforme)
+      description: Une instance gérée par la plateforme (Flux) est refusée (`409`).
+      responses:
+        "200":
+          $ref: "#/components/responses/ModelDelete"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/tenants/{tenant}/models:
+    get:
+      parameters:
+      - $ref: "#/components/parameters/Tenant"
+      operationId: listTenantModels
+      summary: Instances dédiées à un locataire
+      responses:
+        "200":
+          $ref: "#/components/responses/Models"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      parameters:
+      - $ref: "#/components/parameters/Tenant"
+      operationId: createTenantModel
+      summary: Déploie un modèle dédié à un locataire (administrateur de la plateforme)
+      description: Équivalent de `jazo model deploy --tenant <nom>`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ModelCreate"
+      responses:
+        "201":
+          $ref: "#/components/responses/ModelWrite"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/tenants/{tenant}/models/{name}:
+    delete:
+      parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/ModelName"
+      operationId: deleteTenantModel
+      summary: Supprime une instance dédiée (administrateur de la plateforme)
+      responses:
+        "200":
+          $ref: "#/components/responses/ModelDelete"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/tenants/{tenant}/keys:
+    get:
+      parameters:
+      - $ref: "#/components/parameters/Tenant"
+      operationId: listKeys
+      summary: Clés d'API d'un locataire (lecteur et au-dessus)
+      description: >-
+        Nom, phase (`Ready`, `NotReady`, `Pending`, `Deleting`) et date de création, rien
+        d'autre : jamais la valeur d'une clé.
+      responses:
+        "200":
+          $ref: "#/components/responses/Keys"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      parameters:
+      - $ref: "#/components/parameters/Tenant"
+      operationId: createKey
+      summary: Émet une clé d'API (administrateur du locataire et au-dessus)
+      description: >-
+        Équivalent de `jazo key create <nom> --tenant <locataire>`. La réponse
+        porte la valeur de la clé, **une seule fois** : elle n'est ni
+        journalisée, ni relisible ensuite. L'appel attend l'émission de la clé
+        (30 s au plus) ; au-delà, `504 key_not_issued` : la clé existe sans
+        valeur disponible, supprimez-la puis créez-la de nouveau. Un nom déjà
+        pris répond `409`, sans jamais lire la clé existante.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeyCreate"
+      responses:
+        "201":
+          $ref: "#/components/responses/KeyCreated"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "504":
+          $ref: "#/components/responses/Error"
+  /api/v1/tenants/{tenant}/keys/{key}:
+    delete:
+      parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/KeyName"
+      operationId: deleteKey
+      summary: Révoque une clé d'API (administrateur du locataire et au-dessus)
+      description: >-
+        Équivalent de `jazo key revoke <nom> --tenant <locataire>`. Une clé
+        gérée par la plateforme (celle de l'interface de chat) répond `409`, ainsi
+        que la clé `default-admin` du locataire `default`, celle de l'installeur.
+      responses:
+        "200":
+          $ref: "#/components/responses/KeyDeleted"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/v1/audit:
+    get:
+      operationId: getAudit
+      summary: Journal d'audit des appels (administrateur de locataire et au-dessus)
+      description: >-
+        Entrées du journal d'audit, les plus récentes d'abord. Un administrateur de
+        locataire doit donner `tenant` (un locataire dont il est administrateur ; un
+        locataire qui n'est pas le sien ou n'existe pas donne `404`, un simple lecteur
+        `403`), ne reçoit jamais le champ `end_user` (l'identifiant de l'utilisateur
+        final peut être une adresse e-mail) et ne peut pas filtrer dessus : le paramètre
+        `end_user`, même vide, donne `403`. Seul l'administrateur de la plateforme lit
+        `end_user`, filtre dessus, et peut omettre `tenant` (tous les locataires) ou
+        donner `_platform` (appels sans équipe). Aucune requête n'est envoyée au
+        journal avant que ces contrôles et la validation des paramètres soient passés.
+        Un paramètre inconnu, répété ou vide, une valeur hors de son motif fermé, un
+        `limit` hors de 1 à 1 000, un `since` ou un `until` qui n'est pas une date
+        RFC 3339, une fin qui ne suit pas le début ou une période de plus de 30 jours
+        (borne le coût d'une requête dans Loki) donnent `400`. Par défaut : la dernière
+        heure, 100 entrées. Journal injoignable : `503 backend_unavailable`.
+      parameters:
+      - name: tenant
+        in: query
+        description: "Locataire, ou `_platform` (administrateur de la plateforme seulement). Obligatoire hors administrateur de la plateforme."
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [success, failure]
+      - name: model
+        in: query
+        description: "Modèle demandé (1 à 128 caractères parmi lettres, chiffres et `. _ : / -`)."
+        schema:
+          type: string
+      - name: end_user
+        in: query
+        description: "Utilisateur final. Administrateur de la plateforme seulement ; `403` pour tout autre appelant, même valeur vide."
+        schema:
+          type: string
+      - name: since
+        in: query
+        description: Début de la période, date RFC 3339 (défaut, une heure avant `until`).
+        schema:
+          type: string
+          format: date-time
+      - name: until
+        in: query
+        description: Fin de la période, date RFC 3339 (défaut, maintenant).
+        schema:
+          type: string
+          format: date-time
+      - name: limit
+        in: query
+        description: Nombre d'entrées, de 1 à 1 000 (défaut 100).
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000
+      responses:
+        "200":
+          description: Entrées, les plus récentes d'abord
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEntry"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/audit/erasures:
+    get:
+      operationId: listErasures
+      summary: Demandes d'effacement du journal (administrateur de la plateforme)
+      description: >-
+        Les demandes d'effacement que connaît Loki, les plus récentes d'abord, 1 000 au
+        plus. Une demande qui n'est pas de la forme écrite par `jazo audit erase` est
+        listée avec un `tenant` vide : Loki n'a pas d'authentification, et une demande
+        que personne n'a faite par la CLI doit rester visible. Sa requête brute n'est
+        jamais rendue. Lecture seule : l'API n'écrit ni n'efface rien dans le journal.
+      responses:
+        "200":
+          description: Demandes d'effacement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [erasures]
+                properties:
+                  erasures:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Erasure"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/tenants/{tenant}/metrics:
+    get:
+      parameters:
+      - $ref: "#/components/parameters/Tenant"
+      operationId: getTenantMetrics
+      summary: Consommation d'un locataire (lecteur et au-dessus)
+      description: >-
+        Coût et GPU par heure (règles `jazo:cost_per_hour:tenant`,
+        `jazo:gpu_allocated:tenant`), jetons par heure (moyenne de la dernière heure,
+        règle `jazo:tokens:tenant:rate1h`), jetons du mois (jauge
+        `jazo_tenant_tokens_used`) ; les quotas viennent de l'objet du locataire. Un locataire sans série a des zéros ; un quota que le
+        locataire n'a pas vaut `null` (ce n'est pas « illimité » à 0). Un locataire qui
+        n'existe pas donne le même `404` qu'un locataire hors périmètre.
+        Prometheus injoignable : `503 backend_unavailable`.
+      responses:
+        "200":
+          description: Consommation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantMetrics"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/v1/metrics/overview:
+    get:
+      operationId: getMetricsOverview
+      summary: Consommation de la plateforme (administrateur de la plateforme)
+      description: >-
+        Totaux sur tous les locataires (`_platform` et `_non_attribue` compris), part
+        non attribuée (GPU des instances partagées sans trafic depuis une heure, et son
+        coût) et nombre de modèles par phase. Prometheus injoignable :
+        `503 backend_unavailable`.
+      responses:
+        "200":
+          description: Totaux
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricsOverview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+components:
+  parameters:
+    Tenant:
+      name: tenant
+      in: path
+      required: true
+      description: Nom du locataire (étiquette DNS, 56 caractères au plus).
+      schema:
+        type: string
+    KeyName:
+      name: key
+      in: path
+      required: true
+      description: Nom de la clé (étiquette DNS, 56 caractères au plus, sans suffixe -apikey).
+      schema:
+        type: string
+    ModelName:
+      name: name
+      in: path
+      required: true
+      description: Nom de l'instance (étiquette DNS).
+      schema:
+        type: string
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error:
+      description: Erreur
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Models:
+      description: Instances, triées par nom
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [models]
+            properties:
+              models:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Model"
+    Keys:
+      description: Clés du locataire, triées par nom
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [keys]
+            properties:
+              keys:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Key"
+    KeyCreated:
+      description: Clé émise ; `value` n'est donnée qu'ici
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, value, equivalent]
+            properties:
+              name:
+                type: string
+              value:
+                type: string
+                description: "Valeur de la clé, à conserver ; elle n'est plus affichée ensuite."
+              equivalent:
+                $ref: "#/components/schemas/Equivalent"
+    KeyDeleted:
+      description: Clé révoquée
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, equivalent]
+            properties:
+              name:
+                type: string
+              equivalent:
+                $ref: "#/components/schemas/Equivalent"
+    ModelWrite:
+      description: Instance déployée
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [model, warnings, equivalent]
+            properties:
+              model:
+                $ref: "#/components/schemas/Model"
+              warnings:
+                type: array
+                items:
+                  type: string
+              equivalent:
+                $ref: "#/components/schemas/Equivalent"
+    ModelDelete:
+      description: Suppression demandée
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, allowedModelsRemoved, warnings, equivalent]
+            properties:
+              name:
+                type: string
+              allowedModelsRemoved:
+                type: array
+                items:
+                  type: string
+              warnings:
+                type: array
+                items:
+                  type: string
+              equivalent:
+                $ref: "#/components/schemas/Equivalent"
+  schemas:
+    Key:
+      type: object
+      required: [name, phase, createdAt]
+      properties:
+        name:
+          type: string
+        phase:
+          type: string
+          enum: [Ready, NotReady, Pending, Deleting]
+        createdAt:
+          type: string
+          format: date-time
+    KeyCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Étiquette DNS de 56 caractères au plus, ne se terminant pas par -apikey.
+    Equivalent:
+      type: object
+      description: >-
+        La commande `jazo` que l'on aurait pu taper à la place, à afficher pour
+        copier-coller. Chaque valeur est entre apostrophes (POSIX). Absente quand
+        la CLI n'a pas de commande équivalente.
+      properties:
+        cli:
+          type: string
+    Tenant:
+      type: object
+      required: [name, displayName, gpuQuota, tokenQuotaPerMonth, allowedModels, ready, quotaExceeded, usage]
+      properties:
+        name:
+          type: string
+        displayName:
+          type: string
+        gpuQuota:
+          type: string
+          description: Quantité (`1`, `500m`) ; vide sans quota.
+        tokenQuotaPerMonth:
+          type: integer
+          format: int64
+          description: 0 = illimité.
+        allowedModels:
+          type: array
+          items:
+            type: string
+        ready:
+          type: boolean
+        quotaExceeded:
+          type: boolean
+        usage:
+          type: object
+          required: [month, tokens]
+          properties:
+            month:
+              type: string
+            tokens:
+              type: integer
+              format: int64
+    TenantWrite:
+      type: object
+      required: [tenant, equivalent]
+      properties:
+        tenant:
+          $ref: "#/components/schemas/Tenant"
+        equivalent:
+          $ref: "#/components/schemas/Equivalent"
+    TenantCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: Étiquette DNS de 56 caractères au plus, différente de `platform-admins`.
+        displayName:
+          type: string
+          maxLength: 128
+          description: Sans caractère de contrôle.
+        gpuQuota:
+          type: string
+          description: Quantité positive ou nulle, par exemple `1` ou `0.5` (chaîne).
+        tokenQuotaPerMonth:
+          type: integer
+          format: int64
+          minimum: 0
+        allowedModels:
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: string
+    TenantPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        displayName:
+          type: string
+          maxLength: 128
+        gpuQuota:
+          type: string
+          description: >-
+            Quantité positive ou nulle, par exemple `1` ou `0.5`. Le contrat ne
+            prévoit pas de retirer un quota de GPU : `""` est refusé (`400`) ;
+            `"0"` est accepté, mais n'est pas envoyé au serveur, et son effet sur
+            un quota existant n'est pas garanti (le retirer demande `kubectl`).
+        tokenQuotaPerMonth:
+          type: integer
+          format: int64
+          minimum: 0
+        allowedModels:
+          type: array
+          minItems: 1
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: string
+    CatalogEntry:
+      type: object
+      required: [name, runtime, task, minGpuMemoryGiB, license, gated]
+      properties:
+        name:
+          type: string
+        runtime:
+          type: string
+          enum: [llamacpp, vllm]
+        task:
+          type: string
+          enum: [chat, embed]
+        minGpuMemoryGiB:
+          type: integer
+        license:
+          type: string
+        gated:
+          type: boolean
+    Model:
+      type: object
+      required: [name, model, servedName, tenant, shared, runtime, gpu, aliases, replicas, phase, aliasConflict, managed]
+      properties:
+        name:
+          type: string
+        model:
+          type: string
+          description: Entrée du catalogue.
+        servedName:
+          type: string
+          description: Nom sous lequel les clients appellent le modèle (`<locataire>/<modèle>` pour une instance dédiée).
+        tenant:
+          type: string
+          description: Locataire propriétaire d'une instance dédiée ; vide pour une instance partagée.
+        shared:
+          type: boolean
+        runtime:
+          type: string
+        gpu:
+          type: object
+          required: [fraction, count]
+          properties:
+            fraction:
+              type: string
+            count:
+              type: integer
+        aliases:
+          type: array
+          items:
+            type: string
+        replicas:
+          type: object
+          required: [min, max, ready]
+          properties:
+            min:
+              type: integer
+            max:
+              type: integer
+            ready:
+              type: integer
+        phase:
+          type: string
+        aliasConflict:
+          type: boolean
+        managed:
+          type: boolean
+          description: Appliquée par le Flux de la plateforme ; non supprimable par l'API.
+    ModelCreate:
+      type: object
+      required: [model]
+      additionalProperties: false
+      properties:
+        model:
+          type: string
+          description: Entrée du catalogue, non réservée (`gated`).
+        name:
+          type: string
+          description: Nom de l'instance (étiquette DNS) ; défaut, l'entrée avec ses points remplacés par des tirets.
+        gpuFraction:
+          type: string
+          pattern: '^0\.[0-9]{1,2}$'
+          description: Strictement entre 0 et 1 ; modèles vLLM ; exclusif avec `gpuCount`.
+        gpuCount:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 8
+          description: Modèles vLLM ; exclusif avec `gpuFraction`.
+        minReplicas:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 64
+          default: 1
+        maxReplicas:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 64
+          description: Défaut, `minReplicas`.
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - unauthenticated
+                - forbidden
+                - not_found
+                - invalid_request
+                - conflict
+                - backend_unavailable
+                - key_not_issued
+                - internal
+            message:
+              type: string
+    AuditEntry:
+      type: object
+      description: >-
+        Entrée du journal. `end_user` n'existe que pour l'administrateur de la
+        plateforme : la clé est absente (et non vide) pour tout autre appelant.
+      required: [time, id, tenant, key, model, served_model, backend, call_type, prompt_tokens, completion_tokens, latency_ms, status]
+      properties:
+        time:
+          type: string
+          format: date-time
+        id:
+          type: string
+        tenant:
+          type: string
+        key:
+          type: string
+        model:
+          type: string
+        served_model:
+          type: string
+        backend:
+          type: string
+        call_type:
+          type: string
+        prompt_tokens:
+          type: integer
+        completion_tokens:
+          type: integer
+        latency_ms:
+          type: integer
+        status:
+          type: string
+          enum: [success, failure]
+        error_code:
+          type: string
+        error_class:
+          type: string
+        end_user:
+          type: string
+          description: Identifiant de l'utilisateur final, parfois une adresse e-mail. Administrateur de la plateforme seulement.
+    Erasure:
+      type: object
+      required: [tenant, from, to, createdAt, status]
+      properties:
+        tenant:
+          type: string
+          description: Locataire effacé, ou `_platform` ; vide pour une demande qui n'a pas été faite par `jazo audit erase`.
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          description: "`received`, `processed`, `N% Complete`, ou `unknown`."
+    TenantMetrics:
+      type: object
+      required: [costPerHour, gpuAllocated, gpuQuota, tokensPerHour, tokensUsed, tokenQuota, currency]
+      properties:
+        costPerHour:
+          type: number
+        gpuAllocated:
+          type: number
+        gpuQuota:
+          type: [number, "null"]
+          description: "`null` : le locataire n'a pas de quota de GPU."
+        tokensPerHour:
+          type: number
+          description: Moyenne de la dernière heure, ramenée à l'heure.
+        tokensUsed:
+          type: integer
+          description: Jetons du mois en cours.
+        tokenQuota:
+          type: [integer, "null"]
+          description: "`null` : le locataire n'a pas de quota de jetons."
+        currency:
+          type: string
+          description: Code ISO 4217 des montants (`cost.currency`, `EUR` par défaut).
+    MetricsOverview:
+      type: object
+      required: [costPerHour, gpuAllocated, tokensPerHour, unattributedCostPerHour, unattributedGpu, modelsByPhase, currency]
+      properties:
+        costPerHour:
+          type: number
+        gpuAllocated:
+          type: number
+        tokensPerHour:
+          type: number
+        unattributedCostPerHour:
+          type: number
+        unattributedGpu:
+          type: number
+        modelsByPhase:
+          type: object
+          additionalProperties:
+            type: integer
+        currency:
+          type: string

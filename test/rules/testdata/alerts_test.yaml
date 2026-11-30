@@ -1,0 +1,242 @@
+# Unit tests of the default alerts jazo-alerts
+# (platform-core/components/monitoring/configs/rules-alerts.yaml), run by
+# test/rules with promtool from the pinned Prometheus image. Each alert is
+# tested firing and just below its threshold. The series carry what
+# Prometheus scrapes: target labels of Prometheus Operator, the exported
+# labels of the DCGM exporter (honorLabels false: its namespace and pod
+# become exported_*), the operator gauges with the namespace of their
+# object (honorLabels), the cert-manager series with the namespace of their
+# Certificate (honorLabels).
+rule_files:
+  - rules-alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # GPU above 90 % for 30 minutes. GPU 0 of node-1 at 95 % for 40 min: fires
+  # after 30 min, not at 29 min. GPU 1 at 89 %: never. A second exporter
+  # outside jazo-monitoring (the provider's own, as on Kapsule) reports the
+  # same GPU at 100 %: not counted. The workload label of the JAZO exporter
+  # changes at minute 10 (another pod holds the GPU): the alert keeps its
+  # pending time.
+  - name: GPU saturated for 30 minutes, JAZO exporter only
+    interval: 1m
+    input_series:
+      - series: 'DCGM_FI_DEV_GPU_UTIL_RATIO{namespace="jazo-monitoring",job="dcgm-exporter",service="dcgm-exporter",pod="dcgm-exporter-abc",instance="10.0.0.5:9400",gpu="0",UUID="GPU-0",hostname="node-1",modelName="NVIDIA L4",exported_namespace="kai-resource-reservation",exported_pod="gpu-reservation-1"}'
+        values: '0.95x10 stale'
+      - series: 'DCGM_FI_DEV_GPU_UTIL_RATIO{namespace="jazo-monitoring",job="dcgm-exporter",service="dcgm-exporter",pod="dcgm-exporter-abc",instance="10.0.0.5:9400",gpu="0",UUID="GPU-0",hostname="node-1",modelName="NVIDIA L4",exported_namespace="kai-resource-reservation",exported_pod="gpu-reservation-2"}'
+        values: '_x10 0.95x30'
+      - series: 'DCGM_FI_DEV_GPU_UTIL_RATIO{namespace="jazo-monitoring",job="dcgm-exporter",service="dcgm-exporter",pod="dcgm-exporter-abc",instance="10.0.0.5:9400",gpu="1",UUID="GPU-1",hostname="node-1",modelName="NVIDIA L4"}'
+        values: '0.89x40'
+      - series: 'DCGM_FI_DEV_GPU_UTIL_RATIO{namespace="kube-system",job="nvidia-dcgm-exporter",service="nvidia-dcgm-exporter",pod="nvidia-dcgm-exporter-xyz",instance="10.0.0.5:9401",gpu="1",UUID="GPU-1",hostname="node-1",modelName="NVIDIA L4"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: JazoGPUSaturated
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: JazoGPUSaturated
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              hostname: node-1
+              gpu: "0"
+              modelName: NVIDIA L4
+            exp_annotations:
+              summary: GPU 0 du nœud node-1 saturé
+              description: Le GPU 0 (NVIDIA L4) du nœud node-1 est utilisé à plus de 90 % depuis 30 minutes (95% à la dernière mesure). Ajouter de la capacité GPU ou répartir les modèles sur d'autres nœuds.
+
+  # A ModelDeployment in the phase Failed for 5 minutes. The gauge of each
+  # phase is 1 for the current phase only; during an operator rollout the
+  # same object is scraped from two pods and fires once.
+  - name: model in the phase Failed for 5 minutes
+    interval: 1m
+    input_series:
+      - series: 'jazo_modeldeployment_phase{namespace="team-a",name="broken",phase="Failed",job="jazo-operator",pod="jazo-operator-old"}'
+        values: '1x10'
+      - series: 'jazo_modeldeployment_phase{namespace="team-a",name="broken",phase="Failed",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '1x10'
+      - series: 'jazo_modeldeployment_phase{namespace="jazo-models",name="ok",phase="Running",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: JazoModelFailed
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: JazoModelFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: team-a
+              name: broken
+            exp_annotations:
+              summary: Modèle team-a/broken en échec
+              description: Le ModelDeployment broken de l'espace team-a est dans la phase Failed depuis 5 minutes. Consulter « kubectl describe modeldeployment broken -n team-a » et les journaux de ses pods.
+
+  # A tenant at 80 % of a positive token quota. a: 800 of 1000, fires. b:
+  # 790 of 1000 (79 %), no. c: no quota series (no quota), no. d: quota 0
+  # (unlimited), no. The gauges of a are scraped from two operator pods.
+  - name: tenant at 80 % of its token quota
+    interval: 1m
+    input_series:
+      - series: 'jazo_tenant_tokens_used{tenant="a",job="jazo-operator",pod="jazo-operator-old"}'
+        values: '800x5'
+      - series: 'jazo_tenant_tokens_used{tenant="a",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '800x5'
+      - series: 'jazo_tenant_token_quota{tenant="a",job="jazo-operator",pod="jazo-operator-old"}'
+        values: '1000x5'
+      - series: 'jazo_tenant_token_quota{tenant="a",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '1000x5'
+      - series: 'jazo_tenant_tokens_used{tenant="b",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '790x5'
+      - series: 'jazo_tenant_token_quota{tenant="b",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '1000x5'
+      - series: 'jazo_tenant_tokens_used{tenant="c",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '1000000x5'
+      - series: 'jazo_tenant_tokens_used{tenant="d",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '1000000x5'
+      - series: 'jazo_tenant_token_quota{tenant="d",job="jazo-operator",pod="jazo-operator-new"}'
+        values: '0x5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: JazoTenantQuotaNearLimit
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              tenant: a
+            exp_annotations:
+              summary: Quota de jetons du locataire a consommé à 80 % ou plus
+              description: Le locataire a a consommé 80% de son quota mensuel de jetons. À 100 %, la passerelle bloque ses clés jusqu'au mois suivant ou jusqu'à une hausse du quota (jazo tenant).
+
+  # A cert-manager Certificate expiring in less than 15 days: 14 days, fires;
+  # 16 days, no; a certificate not issued yet (0), no.
+  - name: certificate expiring in less than 15 days
+    interval: 1m
+    input_series:
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="jazo-gateway",name="jazo-tls",issuer_name="jazo-ca",issuer_kind="ClusterIssuer",issuer_group="cert-manager.io",job="cert-manager",pod="cert-manager-0"}'
+        values: '1209600x5'
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="jazo-gateway",name="jazo-later",issuer_name="jazo-ca",issuer_kind="ClusterIssuer",issuer_group="cert-manager.io",job="cert-manager",pod="cert-manager-0"}'
+        values: '1382400x5'
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="jazo-gateway",name="jazo-pending",issuer_name="jazo-ca",issuer_kind="ClusterIssuer",issuer_group="cert-manager.io",job="cert-manager",pod="cert-manager-0"}'
+        values: '0x5'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: JazoCertificateExpiringSoon
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: jazo-gateway
+              name: jazo-tls
+            exp_annotations:
+              summary: Certificat jazo-gateway/jazo-tls proche de l'expiration
+              description: Le certificat jazo-tls de l'espace jazo-gateway expire dans 14d 0h 0m 0s. cert-manager le renouvelle d'ordinaire bien avant l'échéance (un tiers de sa durée de validité) ; consulter « kubectl describe certificate jazo-tls -n jazo-gateway » et l'état de son émetteur.
+
+  # Exports to Loki failing for 15 minutes. The collector counts the records
+  # it could not write after its retries (otelcol_exporter_send_failed_log_records,
+  # no _total suffix at 0.163.2). Continuous failures from minute 1: pending
+  # once the 10-minute window holds an increase, firing 15 minutes later, not
+  # before. A burst of 4 minutes (a Loki restart) never fires. A collector
+  # restart resets the counter: no increase, no alert.
+  - name: audit exports failing for 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_send_failed_log_records{namespace="jazo-monitoring",job="jazo-audit-collector",service="jazo-audit-collector",pod="jazo-audit-collector-0",instance="10.42.0.30:8888",exporter="otlp_http",server_address="jazo-audit-loki.jazo-monitoring.svc",server_port="3100",url_path="/otlp/v1/logs"}'
+        values: '0 0+10x40'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: JazoAuditExportFailing
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: JazoAuditExportFailing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: Entrées du journal d'audit perdues
+              description: Le collecteur n'a pas pu écrire 100 entrées du journal d'audit dans Loki sur les 10 dernières minutes, et des exports échouent depuis au moins 15 minutes. Les appels à la passerelle répondent toujours, mais leurs entrées sont perdues. Vérifier le pod jazo-audit-loki (jazo-monitoring), son volume et les journaux du collecteur jazo-audit-collector.
+
+  - name: a short burst of failed audit exports does not fire
+    interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_send_failed_log_records{namespace="jazo-monitoring",job="jazo-audit-collector",pod="jazo-audit-collector-0",exporter="otlp_http",server_address="jazo-audit-loki.jazo-monitoring.svc",server_port="3100",url_path="/otlp/v1/logs"}'
+        values: '0 0+10x4 40x35'
+      - series: 'otelcol_exporter_send_failed_log_records{namespace="jazo-monitoring",job="jazo-audit-collector",pod="jazo-audit-collector-1",exporter="otlp_http",server_address="jazo-audit-loki.jazo-monitoring.svc",server_port="3100",url_path="/otlp/v1/logs"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: JazoAuditExportFailing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: JazoAuditExportFailing
+        exp_alerts: []
+
+  # The daily purge of the spend logs has not succeeded (D43). promtool
+  # starts time() at 0: the CronJob is created at 0 and its timestamps are
+  # seconds from 0. One sample a minute (the lookback of 5 minutes must
+  # always find one). The condition holds from 26 h + 1 min (strictly more
+  # than 26 h at 26 h 01), so the alert fires at 26 h 16 and not at 26 h 15.
+  - name: last success of the purge more than 26 hours old
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="jazo-gateway",cronjob="spend-log-purge",job="kube-state-metrics",service="kube-prometheus-stack-kube-state-metrics",endpoint="http",container="kube-state-metrics",pod="kube-prometheus-stack-kube-state-metrics-7d9f",instance="10.42.0.12:8080"}'
+        values: '0+0x1600'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="jazo-gateway",cronjob="spend-log-purge",job="kube-state-metrics",service="kube-prometheus-stack-kube-state-metrics",endpoint="http",container="kube-state-metrics",pod="kube-prometheus-stack-kube-state-metrics-7d9f",instance="10.42.0.12:8080"}'
+        values: '0+0x1600'
+    alert_rule_test:
+      - eval_time: 26h15m
+        alertname: JazoSpendLogPurgeFailed
+        exp_alerts: []
+      - eval_time: 26h17m
+        alertname: JazoSpendLogPurgeFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: jazo-gateway
+              cronjob: spend-log-purge
+            exp_annotations:
+              summary: Purge des journaux de dépenses sans réussite depuis plus de 26 heures
+              description: La purge quotidienne des journaux de dépenses de LiteLLM (CronJob spend-log-purge de l'espace jazo-gateway) n'a pas réussi depuis 1d 2h 17m 0s. Tant qu'elle ne réussit pas, ces journaux gardent les identifiants des utilisateurs finaux au-delà de la rétention. Consulter « kubectl -n jazo-gateway get jobs » et les journaux du dernier Job (« kubectl -n jazo-gateway logs job/<nom> » ; base litellm-db, Secret litellm-db-app), puis relancer « kubectl -n jazo-gateway create job --from=cronjob/spend-log-purge <nom> ».
+
+  # A new cluster where the purge never succeeded: no last success series,
+  # the CronJob created more than 26 hours ago fires.
+  - name: purge never successful since the CronJob was created
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="jazo-gateway",cronjob="spend-log-purge",job="kube-state-metrics",service="kube-prometheus-stack-kube-state-metrics",endpoint="http",container="kube-state-metrics",pod="kube-prometheus-stack-kube-state-metrics-7d9f",instance="10.42.0.12:8080"}'
+        values: '0+0x1600'
+    alert_rule_test:
+      - eval_time: 26h15m
+        alertname: JazoSpendLogPurgeFailed
+        exp_alerts: []
+      - eval_time: 26h17m
+        alertname: JazoSpendLogPurgeFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: jazo-gateway
+              cronjob: spend-log-purge
+            exp_annotations:
+              summary: Purge des journaux de dépenses sans réussite depuis plus de 26 heures
+              description: La purge quotidienne des journaux de dépenses de LiteLLM (CronJob spend-log-purge de l'espace jazo-gateway) n'a pas réussi depuis 1d 2h 17m 0s. Tant qu'elle ne réussit pas, ces journaux gardent les identifiants des utilisateurs finaux au-delà de la rétention. Consulter « kubectl -n jazo-gateway get jobs » et les journaux du dernier Job (« kubectl -n jazo-gateway logs job/<nom> » ; base litellm-db, Secret litellm-db-app), puis relancer « kubectl -n jazo-gateway create job --from=cronjob/spend-log-purge <nom> ».
+
+  # Below the threshold: a recent success (the last one 25 hours ago, then
+  # one at 25 h: as after a retry that succeeded) never fires, even on a
+  # CronJob created long ago; nor does an old CronJob of another namespace.
+  - name: a recent success or another namespace does not fire
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="jazo-gateway",cronjob="spend-log-purge",job="kube-state-metrics",service="kube-prometheus-stack-kube-state-metrics",endpoint="http",container="kube-state-metrics",pod="kube-prometheus-stack-kube-state-metrics-7d9f",instance="10.42.0.12:8080"}'
+        values: '0+0x1600'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="jazo-gateway",cronjob="spend-log-purge",job="kube-state-metrics",service="kube-prometheus-stack-kube-state-metrics",endpoint="http",container="kube-state-metrics",pod="kube-prometheus-stack-kube-state-metrics-7d9f",instance="10.42.0.12:8080"}'
+        values: '0+0x1500 90000+0x100'
+      - series: 'kube_cronjob_created{namespace="jazo-auth",cronjob="spend-log-purge",job="kube-state-metrics",service="kube-prometheus-stack-kube-state-metrics",endpoint="http",container="kube-state-metrics",pod="kube-prometheus-stack-kube-state-metrics-7d9f",instance="10.42.0.12:8080"}'
+        values: '0+0x1600'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="jazo-auth",cronjob="spend-log-purge",job="kube-state-metrics",service="kube-prometheus-stack-kube-state-metrics",endpoint="http",container="kube-state-metrics",pod="kube-prometheus-stack-kube-state-metrics-7d9f",instance="10.42.0.12:8080"}'
+        values: '0+0x1600'
+    alert_rule_test:
+      - eval_time: 25h30m
+        alertname: JazoSpendLogPurgeFailed
+        exp_alerts: []
+      - eval_time: 26h40m
+        alertname: JazoSpendLogPurgeFailed
+        exp_alerts: []

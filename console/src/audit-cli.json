@@ -1,0 +1,15 @@
+{
+  "command": "jazo audit",
+  "options": {
+    "tenant": "--tenant",
+    "status": "--status",
+    "model": "--model",
+    "endUser": "--end-user",
+    "since": "--since",
+    "until": "--until",
+    "limit": "--limit"
+  },
+  "status": ["success", "failure"],
+  "since": { "1h": "1h", "24h": "24h", "7d": "168h", "30d": "720h" },
+  "defaultLimit": 100
+}

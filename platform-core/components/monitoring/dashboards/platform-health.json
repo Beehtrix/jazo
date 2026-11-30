@@ -1,0 +1,641 @@
+{
+  "uid": "jazo-platform-health",
+  "title": "Santé plateforme",
+  "description": "État des composants appliqués par Flux, alertes actives et échéance des certificats.",
+  "tags": [
+    "jazo"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "version": 1,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Composants non prêts",
+      "description": "Kustomization et HelmRelease de Flux dont la condition Ready n'est pas True (kube-state-metrics, gotk_resource_info).",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(max by (customresource_kind, namespace, name) (gotk_resource_info{ready!=\"True\"})) or (count(gotk_resource_info) * 0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Alertes actives",
+      "description": "Alertes de Prometheus à l'état firing, hors Watchdog et InfoInhibitor (toujours actives par construction) et PrometheusNotConnectedToAlertmanagers (active tant qu'Alertmanager est désactivé, jusqu'en J4). Les alertes par défaut de JAZO : JazoGPUSaturated, JazoModelFailed, JazoTenantQuotaNearLimit, JazoCertificateExpiringSoon, JazoAuditExportFailing, JazoSpendLogPurgeFailed.",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(ALERTS{alertstate=\"firing\", alertname!~\"Watchdog|InfoInhibitor|PrometheusNotConnectedToAlertmanagers\"}) or on () vector(0)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "text",
+      "title": "Dernière sauvegarde",
+      "gridPos": {
+        "h": 5,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**À venir (J4).** Date et état de la dernière sauvegarde de la plateforme : prévu au jalon J4."
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "État des composants (Flux)",
+      "description": "Chaque Kustomization et HelmRelease de Flux : Ready (True : à jour, appliqué à la révision voulue), raison et révision appliquée.",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (customresource_kind, namespace, name, ready, reason, revision) (gotk_resource_info)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prêt"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "True": {
+                        "text": "oui",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "False": {
+                        "text": "non",
+                        "color": "red",
+                        "index": 1
+                      },
+                      "Unknown": {
+                        "text": "en cours",
+                        "color": "orange",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "indexByName": {
+              "customresource_kind": 0,
+              "namespace": 1,
+              "name": 2,
+              "ready": 3,
+              "reason": 4,
+              "revision": 5
+            },
+            "renameByName": {
+              "customresource_kind": "Type",
+              "namespace": "Espace",
+              "name": "Nom",
+              "ready": "Prêt",
+              "reason": "Raison",
+              "revision": "Révision"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Prêt"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Alertes actives (détail)",
+      "description": "Alertes à l'état firing, avec leur sévérité et l'objet concerné.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (alertname, severity, namespace, name, tenant, hostname, gpu) (ALERTS{alertstate=\"firing\", alertname!~\"Watchdog|InfoInhibitor|PrometheusNotConnectedToAlertmanagers\"})",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "aucune alerte active"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "renameByName": {
+              "alertname": "Alerte",
+              "severity": "Sévérité",
+              "namespace": "Espace",
+              "name": "Nom",
+              "tenant": "Locataire",
+              "hostname": "Nœud",
+              "gpu": "GPU"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "bargauge",
+      "title": "Échéance des certificats",
+      "description": "Temps restant avant l'expiration de chaque certificat de cert-manager. L'alerte JazoCertificateExpiringSoon se déclenche sous 15 jours.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "min by (namespace, name) (certmanager_certificate_expiration_timestamp_seconds > 0) - time()",
+          "legendFormat": "{{namespace}}/{{name}}",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dtdurations",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1296000
+              },
+              {
+                "color": "green",
+                "value": 2592000
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Journal d'audit : Loki et collecteur prêts",
+      "description": "Répliques prêtes de Loki (StatefulSet jazo-audit-loki) et du collecteur (Deployment jazo-audit-collector), lues par kube-state-metrics. Loki lui-même n'est pas collecté : son API n'est ouverte qu'au collecteur et à Grafana. À 0, les appels à la passerelle répondent toujours, mais leurs entrées d'audit sont perdues.",
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 23
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(kube_statefulset_status_replicas_ready{namespace=\"jazo-monitoring\", statefulset=\"jazo-audit-loki\"})",
+          "legendFormat": "Loki",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(kube_deployment_status_replicas_available{namespace=\"jazo-monitoring\", deployment=\"jazo-audit-collector\"})",
+          "legendFormat": "Collecteur",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Loki (répliques prêtes)"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Collecteur (répliques prêtes)"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Journal d'audit : entrées reçues et exportées",
+      "description": "Entrées reçues de LiteLLM par le collecteur (otelcol_receiver_accepted_log_records), refusées à l'entrée (otelcol_receiver_refused_log_records), écrites dans Loki (otelcol_exporter_sent_log_records) et perdues après les nouvelles tentatives (otelcol_exporter_send_failed_log_records), sur l'heure écoulée. L'alerte JazoAuditExportFailing se déclenche quand des exports échouent pendant 15 minutes.",
+      "gridPos": {
+        "h": 12,
+        "w": 16,
+        "x": 8,
+        "y": 23
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(otelcol_receiver_accepted_log_records{namespace=\"jazo-monitoring\", job=\"jazo-audit-collector\"}[1h]))",
+          "legendFormat": "reçues",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(otelcol_receiver_refused_log_records{namespace=\"jazo-monitoring\", job=\"jazo-audit-collector\"}[1h]))",
+          "legendFormat": "refusées",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(otelcol_exporter_sent_log_records{namespace=\"jazo-monitoring\", job=\"jazo-audit-collector\"}[1h]))",
+          "legendFormat": "écrites dans Loki",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(otelcol_exporter_send_failed_log_records{namespace=\"jazo-monitoring\", job=\"jazo-audit-collector\"}[1h]))",
+          "legendFormat": "perdues (export en échec)",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Journal d'audit : exports en échec sur 1 h",
+      "description": "Entrées que le collecteur n'a pas pu écrire dans Loki sur l'heure écoulée, après ses nouvelles tentatives (otelcol_exporter_send_failed_log_records). Ces entrées sont perdues. Le collecteur ne publie cette série qu'au premier échec : sans série, aucun échec depuis son démarrage.",
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 29
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(otelcol_exporter_send_failed_log_records{namespace=\"jazo-monitoring\", job=\"jazo-audit-collector\"}[1h]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "aucun échec depuis le démarrage du collecteur",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    }
+  ]
+}

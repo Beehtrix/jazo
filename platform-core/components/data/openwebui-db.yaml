@@ -1,0 +1,26 @@
+# Database of Open WebUI: users, chats, configuration and, through pgvector
+# (VECTOR_DB=pgvector), the embeddings of the uploaded documents. The CNPG
+# "standard" image ships pgvector (postgresql-17-pgvector 0.8.7 in 17.11);
+# the extension is created by the superuser at bootstrap, Open WebUI then only
+# finds it in place. Connection: Secret openwebui-db-app (key uri).
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: openwebui-db
+  namespace: jazo-chat
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.11-standard-trixie
+  bootstrap:
+    initdb:
+      database: app
+      owner: app
+      postInitApplicationSQL:
+        - CREATE EXTENSION IF NOT EXISTS vector
+  # Local profile: 2 vCPU in CI.
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi
+  storage:
+    size: 2Gi
