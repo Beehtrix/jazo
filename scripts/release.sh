@@ -12,7 +12,8 @@
 #
 # Chaque archive contient un dossier jazo-<version>/ : jazo, LISEZMOI.md,
 # NOTES-DE-VERSION.md, VERSIONS.md, exemples/jazo.cloud.yaml,
-# exemples/jazo.local.yaml, jazo-release.pub, openapi.yaml.
+# exemples/jazo.local.yaml, jazo-release.pub, openapi.yaml, LICENSE (AGPL-3.0)
+# et NOTICE (composants tiers), ADR 0015.
 #
 # Refuse : un arbre de travail modifié, une version hors de vX.Y.Z ou
 # vX.Y.Z-rc.N, une étiquette de ce nom posée sur un autre commit, une clé de
@@ -103,6 +104,8 @@ case "$unsigned" in
 esac
 
 sources=(
+	LICENSE
+	NOTICE
 	docs/client/guide-installation.md
 	docs/client/notes-de-version.md
 	platform-core/VERSIONS.md
@@ -153,6 +156,7 @@ for p in $platforms; do
 	install -m 0644 docs/client/exemples/jazo.cloud.yaml docs/client/exemples/jazo.local.yaml "$stage/exemples/"
 	install -m 0644 "$pubkey" "$stage/jazo-release.pub"
 	install -m 0644 internal/api/openapi.yaml "$stage/openapi.yaml"
+	install -m 0644 LICENSE NOTICE "$stage/"
 	pack "$work/out/jazo-$version-$p.tar.gz" "$work/$p" "jazo-$version"
 	rm -rf "${work:?}/$p"
 done

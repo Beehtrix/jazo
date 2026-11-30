@@ -37,7 +37,7 @@ const (
 var archiveFiles = []string{
 	"LISEZMOI.md", "NOTES-DE-VERSION.md", "VERSIONS.md",
 	"exemples/jazo.cloud.yaml", "exemples/jazo.local.yaml", "jazo-release.pub",
-	"openapi.yaml",
+	"openapi.yaml", "LICENSE", "NOTICE",
 }
 
 func readRepoFile(t *testing.T, rel string) string {

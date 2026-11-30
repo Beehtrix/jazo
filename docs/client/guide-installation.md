@@ -20,6 +20,7 @@ Les limites de cette version sont dans [NOTES-DE-VERSION.md](NOTES-DE-VERSION.md
 | `exemples/jazo.cloud.yaml` | configuration d'exemple d'une installation `cloud` |
 | `exemples/jazo.local.yaml` | configuration d'exemple d'une installation `local` |
 | `jazo-release.pub` | clé publique qui a signé la version |
+| `LICENSE`, `NOTICE` | licence AGPL-3.0 de JAZO et licences des composants tiers |
 | `openapi.yaml` | description OpenAPI de l'API d'administration, celle qu'utilise la console |
 
 À côté de l'archive, vous avez reçu `SHA256SUMS` (la somme de contrôle de chaque archive) et `SHA256SUMS.sig` (sa signature).
