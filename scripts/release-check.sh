@@ -157,7 +157,7 @@ verify_signature "$rel" "$pub" >/dev/null 2>&1 || fail "signature refusée par l
 	fail "SHA256SUMS ne liste pas une somme par archive"
 ok "version signée ($platforms) : sommes et signature vérifiées"
 
-entries="$(printf "jazo-$version/%s\n" LISEZMOI.md NOTES-DE-VERSION.md VERSIONS.md \
+entries="$(printf "jazo-$version/%s\n" LICENSE LISEZMOI.md NOTES-DE-VERSION.md NOTICE VERSIONS.md \
 	exemples/jazo.cloud.yaml exemples/jazo.local.yaml jazo jazo-release.pub openapi.yaml | LC_ALL=C sort)"
 user="$(id -un)"
 for p in $platforms; do
@@ -183,6 +183,8 @@ for p in $platforms; do
 	cmp -s "$dir/VERSIONS.md" platform-core/VERSIONS.md || fail "$p : VERSIONS.md diffère de platform-core/VERSIONS.md"
 	cmp -s "$dir/LISEZMOI.md" docs/client/guide-installation.md || fail "$p : LISEZMOI.md diffère du guide"
 	cmp -s "$dir/openapi.yaml" internal/api/openapi.yaml || fail "$p : openapi.yaml diffère du contrat de jazo-api"
+	cmp -s "$dir/LICENSE" LICENSE || fail "$p : LICENSE diffère de celui du dépôt"
+	cmp -s "$dir/NOTICE" NOTICE || fail "$p : NOTICE diffère de celui du dépôt"
 	info="$(go version -m "$dir/jazo")"
 	for want in "GOOS=${p%-*}" "GOARCH=${p#*-}" "CGO_ENABLED=0" "vcs.modified=false"; do
 		grep -q "[[:space:]]$want\$" <<<"$info" || fail "$p : binaire sans « $want »"
